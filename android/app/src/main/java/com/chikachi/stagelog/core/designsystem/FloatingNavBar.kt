@@ -6,6 +6,7 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -79,26 +80,43 @@ fun <T> FloatingPillNavBar(
         HazeStyle(
             backgroundColor = colors.surface,
             tint = HazeTint(
-                color = colors.surface.copy(alpha = if (colors.isDark) 0.54f else 0.64f),
+                color = colors.surface.copy(alpha = if (colors.isDark) 0.36f else 0.44f),
             ),
-            blurRadius = 24.dp,
-            noiseFactor = 0.08f,
+            fallbackTint = HazeTint(
+                color = colors.surface.copy(alpha = if (colors.isDark) 0.62f else 0.72f),
+            ),
+            blurRadius = 20.dp,
+            noiseFactor = 0.12f,
         )
     }
 
-    // Specular glass rim highlight: luminous top edge fading down to subtle rim
+    // HyperOS / Liquid Glass specular rim + inner top sheen
     val borderStroke = if (useGlass) {
         BorderStroke(
-            width = 1.dp,
+            width = 1.25.dp,
             brush = Brush.verticalGradient(
                 colors = listOf(
-                    Color.White.copy(alpha = if (colors.isDark) 0.28f else 0.88f),
-                    colors.line.copy(alpha = if (colors.isDark) 0.55f else 0.65f),
+                    Color.White.copy(alpha = if (colors.isDark) 0.42f else 0.95f),
+                    Color.White.copy(alpha = if (colors.isDark) 0.10f else 0.35f),
+                    colors.accent.copy(alpha = if (colors.isDark) 0.22f else 0.16f),
                 ),
             ),
         )
     } else {
         BorderStroke(1.dp, colors.line)
+    }
+
+    val innerSheen = if (useGlass) {
+        Brush.verticalGradient(
+            colors = listOf(
+                Color.White.copy(alpha = if (colors.isDark) 0.16f else 0.55f),
+                Color.White.copy(alpha = if (colors.isDark) 0.03f else 0.12f),
+                Color.Transparent,
+                Color.White.copy(alpha = if (colors.isDark) 0.06f else 0.20f),
+            ),
+        )
+    } else {
+        null
     }
 
     Box(
@@ -132,6 +150,9 @@ fun <T> FloatingPillNavBar(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .then(
+                        if (innerSheen != null) Modifier.background(innerSheen) else Modifier,
+                    )
                     .padding(horizontal = 6.dp, vertical = 5.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically,
