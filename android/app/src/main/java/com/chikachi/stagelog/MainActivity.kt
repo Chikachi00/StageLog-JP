@@ -12,11 +12,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.ConfirmationNumber
 import androidx.compose.material.icons.outlined.Map
-import androidx.compose.material.icons.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
@@ -53,11 +53,14 @@ import com.chikachi.stagelog.feature.events.EventsUiState
 import com.chikachi.stagelog.feature.events.EventsViewModel
 import com.chikachi.stagelog.feature.settings.SettingsScreen
 import com.chikachi.stagelog.feature.settings.SettingsViewModel
+import com.chikachi.stagelog.feature.tickets.TicketEditorScreen
+import com.chikachi.stagelog.feature.tickets.TicketsScreen
+import com.chikachi.stagelog.feature.tickets.TicketsViewModel
 import dagger.hilt.android.AndroidEntryPoint
 
 private enum class MainTab(val label: String, val icon: ImageVector) {
     EVENTS("参战记录", Icons.Outlined.ConfirmationNumber),
-    TICKETS("票务", Icons.Outlined.ReceiptLong),
+    TICKETS("票务", Icons.AutoMirrored.Outlined.ReceiptLong),
     EXPLORE("足迹会场", Icons.Outlined.Map),
     INSIGHTS("洞察", Icons.Outlined.BarChart),
     SETTINGS("设置", Icons.Outlined.Settings),
@@ -78,14 +81,18 @@ class MainActivity : ComponentActivity() {
 private fun StageLogRoot(
     eventsViewModel: EventsViewModel = hiltViewModel(),
     editorViewModel: EventEditorViewModel = hiltViewModel(),
+    ticketsViewModel: TicketsViewModel = hiltViewModel(),
     settingsViewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val eventsState by eventsViewModel.uiState.collectAsStateWithLifecycle()
     val editorState by editorViewModel.uiState.collectAsStateWithLifecycle()
+    val ticketsState by ticketsViewModel.uiState.collectAsStateWithLifecycle()
+    val ticketEditorState by ticketsViewModel.editorState.collectAsStateWithLifecycle()
     val settingsState by settingsViewModel.uiState.collectAsStateWithLifecycle()
 
     var currentTab by rememberSaveable { mutableStateOf(MainTab.EVENTS) }
     var isEditingEvent by rememberSaveable { mutableStateOf(false) }
+    var isEditingTicket by rememberSaveable { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(eventsState.statusMessage) {
@@ -93,6 +100,14 @@ private fun StageLogRoot(
         if (!msg.isNullOrBlank()) {
             snackbarHostState.showSnackbar(msg)
             eventsViewModel.clearStatusMessage()
+        }
+    }
+
+    LaunchedEffect(ticketsState.statusMessage) {
+        val msg = ticketsState.statusMessage
+        if (!msg.isNullOrBlank()) {
+            snackbarHostState.showSnackbar(msg)
+            ticketsViewModel.clearStatusMessage()
         }
     }
 
@@ -112,21 +127,37 @@ private fun StageLogRoot(
                     }
                 },
             )
+        } else if (isEditingTicket) {
+            TicketEditorScreen(
+                state = ticketEditorState,
+                onBack = { isEditingTicket = false },
+                onUpdate = ticketsViewModel::updateEditor,
+                onSave = {
+                    ticketsViewModel.saveEditor {
+                        isEditingTicket = false
+                    }
+                },
+            )
         } else {
             Scaffold(
                 containerColor = colors.canvas,
                 snackbarHost = { SnackbarHost(snackbarHostState) },
                 floatingActionButton = {
-                    if (currentTab == MainTab.EVENTS) {
+                    if (currentTab == MainTab.EVENTS || currentTab == MainTab.TICKETS) {
                         FloatingActionButton(
                             onClick = {
-                                editorViewModel.startNew()
-                                isEditingEvent = true
+                                if (currentTab == MainTab.EVENTS) {
+                                    editorViewModel.startNew()
+                                    isEditingEvent = true
+                                } else {
+                                    ticketsViewModel.startNewTicket()
+                                    isEditingTicket = true
+                                }
                             },
                             containerColor = colors.accent,
                             contentColor = colors.accentInk,
                         ) {
-                            Icon(Icons.Outlined.Add, contentDescription = "Add event")
+                            Icon(Icons.Outlined.Add, contentDescription = "Add")
                         }
                     }
                 },
@@ -173,10 +204,38 @@ private fun StageLogRoot(
                         modifier = Modifier.padding(innerPadding),
                     )
 
-                    MainTab.TICKETS -> PhasePlaceholderScreen(
-                        phaseTag = "PHASE 2",
-                        title = "票务抽选 V2 与系统提醒",
-                        description = "下一轮将实现多轮抽选分组、汇率折算、WorkManager 付款截止日系统通知以及桌面 Live 倒计时小组件。",
+                    MainTab.TICKETS -> TicketsScreen(
+                        state = ticketsState,
+                        onStatusSelected = ticketsViewModel::onStatusFilterSelected,
+                        onAddTicket = {
+                            ticketsViewModel.startNewTicket()
+                            isEditingTicket = true
+                        },
+                        onAddRound = { group ->
+                            ticketsViewModel.startAddRound(group)
+                            isEditingTicket = true
+                        },
+                        onEditTicket = { ticket ->
+                            ticketsViewModel.startEditing(ticket)
+                            isEditingTicket = true
+                        },
+                        onDeleteTicket = ticketsViewModel::onDeleteTicket,
+                        onConvertToEvent = { ticket ->
+                            editorViewModel.startNew()
+                            editorViewModel.updateField {
+                                it.copy(
+                                    title = ticket.eventTitle,
+                                    artist = ticket.artist,
+                                    date = ticket.eventDate.ifBlank { it.date },
+                                    venueId = ticket.venueId,
+                                    venueName = ticket.venueName,
+                                    city = ticket.city,
+                                    ticketType = ticket.ticketType.ifBlank { ticket.roundName },
+                                )
+                            }
+                            isEditingEvent = true
+                        },
+                        onLoadSampleTickets = ticketsViewModel::onLoadSampleTickets,
                         modifier = Modifier.padding(innerPadding),
                     )
 

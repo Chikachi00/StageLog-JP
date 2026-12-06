@@ -9,6 +9,7 @@ import androidx.room.RoomDatabase
 import androidx.room.Upsert
 import com.chikachi.stagelog.core.model.EventRecord
 import com.chikachi.stagelog.core.model.SeatInfo
+import com.chikachi.stagelog.core.model.TicketApplication
 import com.chikachi.stagelog.core.model.WeatherInfo
 import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.encodeToString
@@ -105,11 +106,136 @@ interface EventDao {
     suspend fun count(): Int
 }
 
+@Entity(tableName = "ticket_applications")
+data class TicketApplicationEntity(
+    @PrimaryKey val id: String,
+    val ticketGroupKey: String,
+    val eventTitle: String,
+    val artist: String,
+    val venueId: String,
+    val venueName: String,
+    val city: String,
+    val country: String,
+    val eventDate: String,
+    val platform: String,
+    val roundName: String,
+    val roundType: String,
+    val status: String,
+    val applicationDate: String,
+    val resultDate: String,
+    val paymentDeadline: String,
+    val issueDate: String,
+    val ticketType: String,
+    val appliedQuantity: Int,
+    val wonQuantity: Int,
+    val paidQuantity: Int,
+    val currency: String,
+    val displayCurrency: String,
+    val amountOriginal: Double,
+    val exchangeRateToDisplay: Double,
+    val amountDisplay: Double,
+    val companionName: String,
+    val memo: String,
+    val linkedEventId: String?,
+    val createdAt: String,
+    val updatedAt: String,
+)
+
+fun TicketApplicationEntity.toDomain(): TicketApplication = TicketApplication(
+    id = id,
+    ticketGroupKey = ticketGroupKey,
+    eventTitle = eventTitle,
+    artist = artist,
+    venueId = venueId,
+    venueName = venueName,
+    city = city,
+    country = country,
+    eventDate = eventDate,
+    platform = platform,
+    roundName = roundName,
+    roundType = roundType,
+    status = status,
+    applicationDate = applicationDate,
+    resultDate = resultDate,
+    paymentDeadline = paymentDeadline,
+    issueDate = issueDate,
+    ticketType = ticketType,
+    appliedQuantity = appliedQuantity,
+    wonQuantity = wonQuantity,
+    paidQuantity = paidQuantity,
+    currency = currency,
+    displayCurrency = displayCurrency,
+    amountOriginal = amountOriginal,
+    exchangeRateToDisplay = exchangeRateToDisplay,
+    amountDisplay = amountDisplay,
+    companionName = companionName,
+    memo = memo,
+    linkedEventId = linkedEventId,
+    createdAt = createdAt,
+    updatedAt = updatedAt,
+)
+
+fun TicketApplication.toEntity(): TicketApplicationEntity = TicketApplicationEntity(
+    id = id,
+    ticketGroupKey = ticketGroupKey,
+    eventTitle = eventTitle,
+    artist = artist,
+    venueId = venueId,
+    venueName = venueName,
+    city = city,
+    country = country,
+    eventDate = eventDate,
+    platform = platform,
+    roundName = roundName,
+    roundType = roundType,
+    status = status,
+    applicationDate = applicationDate,
+    resultDate = resultDate,
+    paymentDeadline = paymentDeadline,
+    issueDate = issueDate,
+    ticketType = ticketType,
+    appliedQuantity = appliedQuantity,
+    wonQuantity = wonQuantity,
+    paidQuantity = paidQuantity,
+    currency = currency,
+    displayCurrency = displayCurrency,
+    amountOriginal = amountOriginal,
+    exchangeRateToDisplay = exchangeRateToDisplay,
+    amountDisplay = amountDisplay,
+    companionName = companionName,
+    memo = memo,
+    linkedEventId = linkedEventId,
+    createdAt = createdAt,
+    updatedAt = updatedAt,
+)
+
+@Dao
+interface TicketApplicationDao {
+    @Query("SELECT * FROM ticket_applications ORDER BY eventDate DESC, updatedAt DESC")
+    fun observeAll(): Flow<List<TicketApplicationEntity>>
+
+    @Query("SELECT * FROM ticket_applications WHERE id = :id LIMIT 1")
+    suspend fun getById(id: String): TicketApplicationEntity?
+
+    @Query("SELECT * FROM ticket_applications")
+    suspend fun getAllSnapshot(): List<TicketApplicationEntity>
+
+    @Upsert
+    suspend fun upsert(ticket: TicketApplicationEntity)
+
+    @Upsert
+    suspend fun upsertAll(tickets: List<TicketApplicationEntity>)
+
+    @Query("DELETE FROM ticket_applications WHERE id = :id")
+    suspend fun deleteById(id: String)
+}
+
 @Database(
-    entities = [EventEntity::class],
-    version = 1,
+    entities = [EventEntity::class, TicketApplicationEntity::class],
+    version = 2,
     exportSchema = false,
 )
 abstract class StageLogDatabase : RoomDatabase() {
     abstract fun eventDao(): EventDao
+    abstract fun ticketApplicationDao(): TicketApplicationDao
 }

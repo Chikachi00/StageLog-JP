@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Room
 import com.chikachi.stagelog.core.database.EventDao
 import com.chikachi.stagelog.core.database.StageLogDatabase
+import com.chikachi.stagelog.core.database.TicketApplicationDao
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -36,8 +37,12 @@ object AppModule {
             context,
             StageLogDatabase::class.java,
             "stagelog_jp.db",
-        ).build()
+        ).fallbackToDestructiveMigration().build()
 
     @Provides
     fun provideEventDao(database: StageLogDatabase): EventDao = database.eventDao()
+
+    @Provides
+    fun provideTicketApplicationDao(database: StageLogDatabase): TicketApplicationDao =
+        database.ticketApplicationDao()
 }

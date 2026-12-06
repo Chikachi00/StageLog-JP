@@ -2,8 +2,10 @@ package com.chikachi.stagelog.core.network
 
 import com.chikachi.stagelog.BuildConfig
 import com.chikachi.stagelog.core.model.CloudEventDto
+import com.chikachi.stagelog.core.model.CloudTicketDto
 import com.chikachi.stagelog.core.model.EventRecord
 import com.chikachi.stagelog.core.model.SeatInfo
+import com.chikachi.stagelog.core.model.TicketApplication
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.auth.Auth
 import io.github.jan.supabase.auth.auth
@@ -133,7 +135,104 @@ class SupabaseService @Inject constructor() {
             }
         }
     }
+
+    suspend fun fetchCloudTickets(): Result<List<TicketApplication>> = runCatching {
+        val supa = client ?: return@runCatching emptyList()
+        val uid = currentUserId() ?: return@runCatching emptyList()
+        val rows = supa.from("ticket_applications")
+            .select {
+                filter { eq("user_id", uid) }
+            }
+            .decodeList<CloudTicketDto>()
+
+        rows.map { it.toDomain() }
+    }
+
+    suspend fun upsertCloudTicket(ticket: TicketApplication): Result<Unit> = runCatching {
+        val supa = client ?: return@runCatching
+        val uid = currentUserId() ?: return@runCatching
+        val dto = CloudTicketDto(
+            id = ticket.id,
+            userId = uid,
+            ticketGroupKey = ticket.ticketGroupKey.ifBlank { null },
+            eventTitle = ticket.eventTitle,
+            artist = ticket.artist,
+            venueId = ticket.venueId.ifBlank { null },
+            venueName = ticket.venueName.ifBlank { null },
+            city = ticket.city.ifBlank { null },
+            country = ticket.country.ifBlank { null },
+            eventDate = ticket.eventDate.ifBlank { null },
+            platform = ticket.platform,
+            roundName = ticket.roundName.ifBlank { null },
+            roundType = ticket.roundType.ifBlank { null },
+            status = ticket.status,
+            applicationDate = ticket.applicationDate.ifBlank { null },
+            resultDate = ticket.resultDate.ifBlank { null },
+            paymentDeadline = ticket.paymentDeadline.ifBlank { null },
+            issueDate = ticket.issueDate.ifBlank { null },
+            ticketType = ticket.ticketType.ifBlank { null },
+            appliedQuantity = ticket.appliedQuantity,
+            wonQuantity = ticket.wonQuantity,
+            paidQuantity = ticket.paidQuantity,
+            currency = ticket.currency.ifBlank { "JPY" },
+            displayCurrency = ticket.displayCurrency.ifBlank { "CNY" },
+            amountOriginal = ticket.amountOriginal,
+            exchangeRateToDisplay = ticket.exchangeRateToDisplay,
+            amountDisplay = ticket.amountDisplay,
+            companionName = ticket.companionName.ifBlank { null },
+            memo = ticket.memo.ifBlank { null },
+            linkedEventId = ticket.linkedEventId,
+            createdAt = ticket.createdAt.ifBlank { null },
+            updatedAt = ticket.updatedAt.ifBlank { null },
+        )
+        supa.from("ticket_applications").upsert(dto)
+    }
+
+    suspend fun deleteCloudTicket(id: String): Result<Unit> = runCatching {
+        val supa = client ?: return@runCatching
+        val uid = currentUserId() ?: return@runCatching
+        supa.from("ticket_applications").delete {
+            filter {
+                eq("id", id)
+                eq("user_id", uid)
+            }
+        }
+    }
 }
+
+private fun CloudTicketDto.toDomain(): TicketApplication = TicketApplication(
+    id = id,
+    ticketGroupKey = ticketGroupKey.orEmpty().ifBlank { "${eventTitle.lowercase()}_${eventDate.orEmpty()}" },
+    eventTitle = eventTitle,
+    artist = artist,
+    venueId = venueId.orEmpty(),
+    venueName = venueName.orEmpty(),
+    city = city.orEmpty(),
+    country = country.orEmpty().ifBlank { "Japan" },
+    eventDate = eventDate.orEmpty(),
+    platform = platform,
+    roundName = roundName.orEmpty(),
+    roundType = roundType.orEmpty().ifBlank { "fc" },
+    status = status,
+    applicationDate = applicationDate.orEmpty(),
+    resultDate = resultDate.orEmpty(),
+    paymentDeadline = paymentDeadline.orEmpty(),
+    issueDate = issueDate.orEmpty(),
+    ticketType = ticketType.orEmpty(),
+    appliedQuantity = appliedQuantity ?: 1,
+    wonQuantity = wonQuantity ?: 0,
+    paidQuantity = paidQuantity ?: 0,
+    currency = currency.orEmpty().ifBlank { "JPY" },
+    displayCurrency = displayCurrency.orEmpty().ifBlank { "CNY" },
+    amountOriginal = amountOriginal ?: 0.0,
+    exchangeRateToDisplay = exchangeRateToDisplay ?: 0.048,
+    amountDisplay = amountDisplay ?: 0.0,
+    companionName = companionName.orEmpty(),
+    memo = memo.orEmpty(),
+    linkedEventId = linkedEventId,
+    createdAt = createdAt.orEmpty(),
+    updatedAt = updatedAt.orEmpty(),
+)
 
 private fun CloudEventDto.toDomain(): EventRecord = EventRecord(
     id = id,

@@ -7,6 +7,7 @@ import com.chikachi.stagelog.core.designsystem.StageLogThemeMode
 import com.chikachi.stagelog.core.network.AuthUserState
 import com.chikachi.stagelog.core.network.SupabaseService
 import com.chikachi.stagelog.core.repository.EventRepository
+import com.chikachi.stagelog.core.repository.TicketRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -29,6 +30,7 @@ class SettingsViewModel @Inject constructor(
     private val preferencesStore: PreferencesStore,
     private val supabaseService: SupabaseService,
     private val eventRepository: EventRepository,
+    private val ticketRepository: TicketRepository,
 ) : ViewModel() {
     private val isBusy = MutableStateFlow(false)
     private val message = MutableStateFlow<String?>(null)
@@ -75,11 +77,9 @@ class SettingsViewModel @Inject constructor(
             message.value = null
             val res = supabaseService.signInWithPassword(email, password)
             if (res.isSuccess) {
-                val sync = eventRepository.syncFromCloud()
-                message.value = sync.fold(
-                    onSuccess = { "登录成功，已同步 $it 条云端记录" },
-                    onFailure = { "登录成功，但拉取云端记录失败：${it.message}" },
-                )
+                val eventsSync = eventRepository.syncFromCloud().getOrDefault(0)
+                val ticketsSync = ticketRepository.syncFromCloud().getOrDefault(0)
+                message.value = "登录成功，已同步 $eventsSync 条参战记录与 $ticketsSync 条票务记录"
             } else {
                 message.value = "登录失败：${res.exceptionOrNull()?.message ?: "请检查账号密码"}"
             }
@@ -90,11 +90,13 @@ class SettingsViewModel @Inject constructor(
     fun syncNow() {
         viewModelScope.launch {
             isBusy.value = true
-            val res = eventRepository.syncFromCloud()
-            message.value = res.fold(
-                onSuccess = { "同步完成，云端共 $it 条参战记录" },
-                onFailure = { "同步失败：${it.message}" },
-            )
+            val eventsRes = eventRepository.syncFromCloud()
+            val ticketsRes = ticketRepository.syncFromCloud()
+            message.value = if (eventsRes.isSuccess && ticketsRes.isSuccess) {
+                "同步完成：${eventsRes.getOrDefault(0)} 条参战 · ${ticketsRes.getOrDefault(0)} 条票务"
+            } else {
+                "同步失败：${eventsRes.exceptionOrNull()?.message ?: ticketsRes.exceptionOrNull()?.message}"
+            }
             isBusy.value = false
         }
     }
