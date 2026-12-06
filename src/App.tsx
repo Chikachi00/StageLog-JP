@@ -541,13 +541,7 @@ function App() {
   const [isImportingLocalEvents, setIsImportingLocalEvents] = useState(false);
   const [isImportingLocalTickets, setIsImportingLocalTickets] = useState(false);
   const [isSavingEvent, setIsSavingEvent] = useState(false);
-  const [activeView, setActiveView] = useState<AppView>(() =>
-    initialEventFormSession
-      ? "add"
-      : initialTicketFormSession
-        ? "tickets"
-        : getViewFromUrl() ?? "events",
-  );
+  const [activeView, setActiveView] = useState<AppView>(() => getViewFromUrl() ?? "events");
   const [eventFormSession, setEventFormSession] = useState<EventFormSession | null>(
     initialEventFormSession,
   );
@@ -794,13 +788,10 @@ function App() {
 
       if (storedSession) {
         setEventFormSession(storedSession);
-        setActiveView("add");
-        return;
       }
 
       if (storedTicketSession) {
         setTicketFormSession(storedTicketSession);
-        setActiveView("tickets");
       }
     };
 
