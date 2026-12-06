@@ -8,6 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "generate:venue-thumbnails": "node scripts/generateVenueThumbnails.mjs",
+    "sync:android-assets": "node scripts/exportAndroidAssets.mjs",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

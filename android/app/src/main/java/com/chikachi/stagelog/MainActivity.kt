@@ -1,0 +1,312 @@
+package com.chikachi.stagelog
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.BarChart
+import androidx.compose.material.icons.outlined.ConfirmationNumber
+import androidx.compose.material.icons.outlined.Map
+import androidx.compose.material.icons.outlined.ReceiptLong
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.chikachi.stagelog.core.designsystem.LocalStageLogColors
+import com.chikachi.stagelog.core.designsystem.StageLogTheme
+import com.chikachi.stagelog.core.designsystem.StageLogThemeMode
+import com.chikachi.stagelog.core.model.SampleEvents
+import com.chikachi.stagelog.feature.events.EventEditorScreen
+import com.chikachi.stagelog.feature.events.EventEditorViewModel
+import com.chikachi.stagelog.feature.events.EventsScreen
+import com.chikachi.stagelog.feature.events.EventsUiState
+import com.chikachi.stagelog.feature.events.EventsViewModel
+import com.chikachi.stagelog.feature.settings.SettingsScreen
+import com.chikachi.stagelog.feature.settings.SettingsViewModel
+import dagger.hilt.android.AndroidEntryPoint
+
+private enum class MainTab(val label: String, val icon: ImageVector) {
+    EVENTS("参战记录", Icons.Outlined.ConfirmationNumber),
+    TICKETS("票务", Icons.Outlined.ReceiptLong),
+    EXPLORE("足迹会场", Icons.Outlined.Map),
+    INSIGHTS("洞察", Icons.Outlined.BarChart),
+    SETTINGS("设置", Icons.Outlined.Settings),
+}
+
+@AndroidEntryPoint
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent {
+            StageLogRoot()
+        }
+    }
+}
+
+@Composable
+private fun StageLogRoot(
+    eventsViewModel: EventsViewModel = hiltViewModel(),
+    editorViewModel: EventEditorViewModel = hiltViewModel(),
+    settingsViewModel: SettingsViewModel = hiltViewModel(),
+) {
+    val eventsState by eventsViewModel.uiState.collectAsStateWithLifecycle()
+    val editorState by editorViewModel.uiState.collectAsStateWithLifecycle()
+    val settingsState by settingsViewModel.uiState.collectAsStateWithLifecycle()
+
+    var currentTab by rememberSaveable { mutableStateOf(MainTab.EVENTS) }
+    var isEditingEvent by rememberSaveable { mutableStateOf(false) }
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    LaunchedEffect(eventsState.statusMessage) {
+        val msg = eventsState.statusMessage
+        if (!msg.isNullOrBlank()) {
+            snackbarHostState.showSnackbar(msg)
+            eventsViewModel.clearStatusMessage()
+        }
+    }
+
+    StageLogTheme(mode = settingsState.themeMode) {
+        val colors = LocalStageLogColors.current
+
+        if (isEditingEvent) {
+            EventEditorScreen(
+                state = editorState,
+                onBack = { isEditingEvent = false },
+                onUpdateField = editorViewModel::updateField,
+                onVenueQueryChange = editorViewModel::onVenueQueryChange,
+                onSelectVenue = editorViewModel::selectBuiltInVenue,
+                onSave = {
+                    editorViewModel.save {
+                        isEditingEvent = false
+                    }
+                },
+            )
+        } else {
+            Scaffold(
+                containerColor = colors.canvas,
+                snackbarHost = { SnackbarHost(snackbarHostState) },
+                floatingActionButton = {
+                    if (currentTab == MainTab.EVENTS) {
+                        FloatingActionButton(
+                            onClick = {
+                                editorViewModel.startNew()
+                                isEditingEvent = true
+                            },
+                            containerColor = colors.accent,
+                            contentColor = colors.accentInk,
+                        ) {
+                            Icon(Icons.Outlined.Add, contentDescription = "Add event")
+                        }
+                    }
+                },
+                bottomBar = {
+                    NavigationBar(
+                        containerColor = colors.surface,
+                        tonalElevation = 0.dp,
+                    ) {
+                        MainTab.entries.forEach { tab ->
+                            NavigationBarItem(
+                                selected = currentTab == tab,
+                                onClick = { currentTab = tab },
+                                icon = { Icon(tab.icon, contentDescription = tab.label) },
+                                label = { Text(tab.label) },
+                                colors = NavigationBarItemDefaults.colors(
+                                    selectedIconColor = colors.accent,
+                                    selectedTextColor = colors.accent,
+                                    indicatorColor = colors.accentSoft,
+                                    unselectedIconColor = colors.muted,
+                                    unselectedTextColor = colors.muted,
+                                ),
+                            )
+                        }
+                    }
+                },
+            ) { innerPadding ->
+                when (currentTab) {
+                    MainTab.EVENTS -> EventsScreen(
+                        state = eventsState,
+                        onSearchQueryChange = eventsViewModel::onSearchQueryChange,
+                        onYearSelected = eventsViewModel::onYearSelected,
+                        onDisplayModeChange = eventsViewModel::onDisplayModeChange,
+                        onAddEvent = {
+                            editorViewModel.startNew()
+                            isEditingEvent = true
+                        },
+                        onEditEvent = { event ->
+                            editorViewModel.startEditing(event)
+                            isEditingEvent = true
+                        },
+                        onDeleteEvent = eventsViewModel::onDeleteEvent,
+                        onFetchWeather = eventsViewModel::onFetchWeather,
+                        onLoadSampleData = eventsViewModel::onLoadSampleData,
+                        modifier = Modifier.padding(innerPadding),
+                    )
+
+                    MainTab.TICKETS -> PhasePlaceholderScreen(
+                        phaseTag = "PHASE 2",
+                        title = "票务抽选 V2 与系统提醒",
+                        description = "下一轮将实现多轮抽选分组、汇率折算、WorkManager 付款截止日系统通知以及桌面 Live 倒计时小组件。",
+                        modifier = Modifier.padding(innerPadding),
+                    )
+
+                    MainTab.EXPLORE -> PhasePlaceholderScreen(
+                        phaseTag = "PHASE 3",
+                        title = "足迹地图与会场库",
+                        description = "将在 Phase 3 接入 MapLibre 原生足迹地图（OSM 免费底图）与 38 所内置会场 / 自定义会场管理。",
+                        modifier = Modifier.padding(innerPadding),
+                    )
+
+                    MainTab.INSIGHTS -> PhasePlaceholderScreen(
+                        phaseTag = "PHASE 3",
+                        title = "数据洞察与参战热力图",
+                        description = "将在 Phase 3 提供年度统计概览、Compose Canvas 自绘参战日历热力图与 Vico 原生分析图表。",
+                        modifier = Modifier.padding(innerPadding),
+                    )
+
+                    MainTab.SETTINGS -> SettingsScreen(
+                        state = settingsState,
+                        onSelectTheme = settingsViewModel::setThemeMode,
+                        onSelectLanguage = settingsViewModel::setLanguageCode,
+                        onSignIn = settingsViewModel::signIn,
+                        onSyncNow = settingsViewModel::syncNow,
+                        onSignOut = settingsViewModel::signOut,
+                        modifier = Modifier.padding(innerPadding),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PhasePlaceholderScreen(
+    phaseTag: String,
+    title: String,
+    description: String,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalStageLogColors.current
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            text = phaseTag,
+            style = MaterialTheme.typography.labelMedium,
+            color = colors.accent,
+        )
+        Text(
+            text = title,
+            style = MaterialTheme.typography.headlineSmall,
+            color = colors.ink,
+        )
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            color = colors.surface,
+            border = BorderStroke(1.dp, colors.line),
+        ) {
+            Text(
+                text = description,
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.muted,
+                modifier = Modifier.padding(16.dp),
+            )
+        }
+    }
+}
+
+@Preview(showBackground = true, widthDp = 412, heightDp = 915, name = "App Shell with Bottom Nav")
+@Composable
+fun StageLogAppShellPreview() {
+    StageLogTheme(mode = StageLogThemeMode.CLASSIC) {
+        val colors = LocalStageLogColors.current
+        Scaffold(
+            containerColor = colors.canvas,
+            floatingActionButton = {
+                FloatingActionButton(
+                    onClick = {},
+                    containerColor = colors.accent,
+                    contentColor = colors.accentInk,
+                ) {
+                    Icon(Icons.Outlined.Add, contentDescription = "Add event")
+                }
+            },
+            bottomBar = {
+                NavigationBar(
+                    containerColor = colors.surface,
+                    tonalElevation = 0.dp,
+                ) {
+                    MainTab.entries.forEach { tab ->
+                        NavigationBarItem(
+                            selected = tab == MainTab.EVENTS,
+                            onClick = {},
+                            icon = { Icon(tab.icon, contentDescription = tab.label) },
+                            label = { Text(tab.label) },
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = colors.accent,
+                                selectedTextColor = colors.accent,
+                                indicatorColor = colors.accentSoft,
+                                unselectedIconColor = colors.muted,
+                                unselectedTextColor = colors.muted,
+                            ),
+                        )
+                    }
+                }
+            },
+        ) { innerPadding ->
+            EventsScreen(
+                state = EventsUiState(
+                    allEvents = SampleEvents.list,
+                    filteredEvents = SampleEvents.list,
+                    years = listOf("2026"),
+                    totalCount = 12,
+                    thisYearCount = 5,
+                    uniqueVenueCount = 7,
+                ),
+                onSearchQueryChange = {},
+                onYearSelected = {},
+                onDisplayModeChange = {},
+                onAddEvent = {},
+                onEditEvent = {},
+                onDeleteEvent = {},
+                onFetchWeather = {},
+                onLoadSampleData = {},
+                modifier = Modifier.padding(innerPadding),
+            )
+        }
+    }
+}

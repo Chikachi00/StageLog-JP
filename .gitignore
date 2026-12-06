@@ -4,3 +4,20 @@ dist/
 .env.local
 .DS_Store
 vite-verify*.log
+.VSCodeCounter/
+
+# Android native project
+android/.gradle/
+android/.idea/
+android/local.properties
+android/build/
+android/app/build/
+android/**/build/
+android/*.iml
+android/**/*.iml
+android/.cxx/
+android/captures/
+*.jks
+*.keystore
+*.apk
+*.aab

@@ -1,0 +1,90 @@
+package com.chikachi.stagelog.core.repository
+
+import com.chikachi.stagelog.core.data.BuiltInVenueStore
+import com.chikachi.stagelog.core.database.EventDao
+import com.chikachi.stagelog.core.database.toDomain
+import com.chikachi.stagelog.core.database.toEntity
+import com.chikachi.stagelog.core.model.EventRecord
+import com.chikachi.stagelog.core.model.SampleEvents
+import com.chikachi.stagelog.core.network.OpenMeteoWeatherClient
+import com.chikachi.stagelog.core.network.SupabaseService
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import kotlinx.serialization.json.Json
+import java.time.Instant
+import java.util.UUID
+import javax.inject.Inject
+import javax.inject.Singleton
+
+@Singleton
+class EventRepository @Inject constructor(
+    private val eventDao: EventDao,
+    private val venueStore: BuiltInVenueStore,
+    private val weatherClient: OpenMeteoWeatherClient,
+    private val supabaseService: SupabaseService,
+    private val json: Json,
+) {
+    val events: Flow<List<EventRecord>> = eventDao.observeAll().map { entities ->
+        entities.map { entity ->
+            val domain = entity.toDomain(json)
+            if (domain.latitude == null && domain.venueId.isNotBlank()) {
+                val builtIn = venueStore.findById(domain.venueId)
+                if (builtIn != null) {
+                    domain.copy(latitude = builtIn.latitude, longitude = builtIn.longitude)
+                } else {
+                    domain
+                }
+            } else {
+                domain
+            }
+        }
+    }
+
+    suspend fun getById(id: String): EventRecord? = eventDao.getById(id)?.toDomain(json)
+
+    suspend fun saveEvent(event: EventRecord): EventRecord {
+        val now = Instant.now().toString()
+        val resolved = event.copy(
+            id = event.id.ifBlank { UUID.randomUUID().toString() },
+            createdAt = event.createdAt.ifBlank { now },
+            updatedAt = now,
+        )
+        eventDao.upsert(resolved.toEntity(json))
+        supabaseService.upsertCloudEvent(resolved)
+        return resolved
+    }
+
+    suspend fun deleteEvent(id: String) {
+        eventDao.deleteById(id)
+        supabaseService.deleteCloudEvent(id)
+    }
+
+    suspend fun loadSampleEvents() {
+        val now = Instant.now().toString()
+        val stamped = SampleEvents.list.map {
+            it.copy(createdAt = now, updatedAt = now)
+        }
+        eventDao.upsertAll(stamped.map { it.toEntity(json) })
+    }
+
+    suspend fun syncFromCloud(): Result<Int> = supabaseService.fetchCloudEvents().map { cloudEvents ->
+        if (cloudEvents.isNotEmpty()) {
+            eventDao.upsertAll(cloudEvents.map { it.toEntity(json) })
+        }
+        cloudEvents.size
+    }
+
+    suspend fun fetchAndAttachWeather(event: EventRecord): Result<EventRecord> {
+        val venue = venueStore.findById(event.venueId)
+        val lat = event.latitude ?: venue?.latitude
+        val lon = event.longitude ?: venue?.longitude
+        if (lat == null || lon == null) {
+            return Result.failure(IllegalStateException("Venue coordinates unavailable"))
+        }
+
+        return weatherClient.fetchEventWeather(lat, lon, event.date, event.startTime).map { weather ->
+            val updated = event.copy(weather = weather, latitude = lat, longitude = lon)
+            saveEvent(updated)
+        }
+    }
+}

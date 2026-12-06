@@ -1,0 +1,39 @@
+package com.chikachi.stagelog.core.data
+
+import android.content.Context
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import com.chikachi.stagelog.core.designsystem.StageLogThemeMode
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import javax.inject.Inject
+import javax.inject.Singleton
+
+private val Context.settingsDataStore by preferencesDataStore(name = "stagelog_settings")
+
+@Singleton
+class PreferencesStore @Inject constructor(
+    @ApplicationContext private val context: Context,
+) {
+    private val themeKey = stringPreferencesKey("theme_mode")
+    private val languageKey = stringPreferencesKey("language_code")
+
+    val themeMode: Flow<StageLogThemeMode> = context.settingsDataStore.data.map { prefs ->
+        val raw = prefs[themeKey]
+        StageLogThemeMode.entries.firstOrNull { it.id == raw } ?: StageLogThemeMode.CLASSIC
+    }
+
+    val languageCode: Flow<String> = context.settingsDataStore.data.map { prefs ->
+        prefs[languageKey] ?: "zh"
+    }
+
+    suspend fun setThemeMode(mode: StageLogThemeMode) {
+        context.settingsDataStore.edit { it[themeKey] = mode.id }
+    }
+
+    suspend fun setLanguageCode(code: String) {
+        context.settingsDataStore.edit { it[languageKey] = code }
+    }
+}

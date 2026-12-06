@@ -1,0 +1,296 @@
+package com.chikachi.stagelog.feature.settings
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import com.chikachi.stagelog.core.designsystem.LocalStageLogColors
+import com.chikachi.stagelog.core.designsystem.StageLogTheme
+import com.chikachi.stagelog.core.designsystem.StageLogThemeMode
+import com.chikachi.stagelog.core.network.AuthUserState
+
+@Composable
+fun SettingsScreen(
+    state: SettingsUiState,
+    onSelectTheme: (StageLogThemeMode) -> Unit,
+    onSelectLanguage: (String) -> Unit,
+    onSignIn: (String, String) -> Unit,
+    onSyncNow: () -> Unit,
+    onSignOut: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalStageLogColors.current
+    var email by rememberSaveable { mutableStateOf("") }
+    var password by rememberSaveable { mutableStateOf("") }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 96.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Text(
+            text = "同步与设置",
+            style = MaterialTheme.typography.headlineSmall,
+            color = colors.ink,
+        )
+
+        if (!state.message.isNullOrBlank()) {
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = colors.accentSoft,
+                border = BorderStroke(1.dp, colors.accent.copy(alpha = 0.25f)),
+            ) {
+                Text(
+                    text = state.message,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.ink,
+                    modifier = Modifier.padding(12.dp),
+                )
+            }
+        }
+
+        // Cloud Sync & Account Card
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            color = colors.surface,
+            border = BorderStroke(1.dp, colors.line),
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    text = "SUPABASE 云同步",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = colors.accent,
+                )
+                if (!state.authState.isConfigured) {
+                    Text(
+                        text = "当前为纯本地离线模式（Room 数据库）。配置根目录 .env.local 后即可登录并与网页版实时互通。",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.muted,
+                    )
+                } else if (state.authState.isSignedIn) {
+                    Text(
+                        text = "已登录：${state.authState.email ?: "Supabase User"}",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = colors.ink,
+                    )
+                    Text(
+                        text = "与 StageLog JP 网页版共用同一数据库，新增和编辑会自动双向同步。",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.muted,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Button(
+                            onClick = onSyncNow,
+                            enabled = !state.isBusy,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = colors.accent,
+                                contentColor = colors.accentInk,
+                            ),
+                        ) {
+                            Text(if (state.isBusy) "同步中..." else "立即同步云端")
+                        }
+                        OutlinedButton(onClick = onSignOut, enabled = !state.isBusy) {
+                            Text("退出登录")
+                        }
+                    }
+                } else {
+                    Text(
+                        text = "使用网页版相同的 Supabase 账号登录，自动同步你的参战记录与会场。",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.muted,
+                    )
+                    OutlinedTextField(
+                        value = email,
+                        onValueChange = { email = it },
+                        label = { Text("邮箱") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                    )
+                    OutlinedTextField(
+                        value = password,
+                        onValueChange = { password = it },
+                        label = { Text("密码") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                    )
+                    Button(
+                        onClick = { onSignIn(email, password) },
+                        enabled = !state.isBusy,
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = colors.accent,
+                            contentColor = colors.accentInk,
+                        ),
+                    ) {
+                        Text(if (state.isBusy) "登录中..." else "登录并同步")
+                    }
+                }
+            }
+        }
+
+        // 4-Theme Selector Card
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            color = colors.surface,
+            border = BorderStroke(1.dp, colors.line),
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    text = "外观主题",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = colors.accent,
+                )
+                val themeEntries = listOf(
+                    Triple(StageLogThemeMode.CLASSIC, "Classic 暖米纸", Color(0xFFC84B31)),
+                    Triple(StageLogThemeMode.SAKURA, "Sakura 樱绯红", Color(0xFFD94A76)),
+                    Triple(StageLogThemeMode.OCEAN, "Ocean 碧海青", Color(0xFF0F768E)),
+                    Triple(StageLogThemeMode.NIGHT, "Night 黑胶暗色", Color(0xFFE8A84C)),
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    themeEntries.chunked(2).forEach { row ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            row.forEach { (mode, label, dotColor) ->
+                                val selected = state.themeMode == mode
+                                Surface(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clickable { onSelectTheme(mode) },
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = if (selected) colors.accentSoft else colors.surfaceSubtle,
+                                    border = BorderStroke(
+                                        width = if (selected) 1.5.dp else 1.dp,
+                                        color = if (selected) colors.accent else colors.line,
+                                    ),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(12.dp)
+                                                .clip(CircleShape)
+                                                .background(dotColor),
+                                        )
+                                        Text(
+                                            text = label,
+                                            style = MaterialTheme.typography.bodyMedium.copy(
+                                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                            ),
+                                            color = colors.ink,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Language Card
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            color = colors.surface,
+            border = BorderStroke(1.dp, colors.line),
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = "语言 / LANGUAGE",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = colors.accent,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = state.languageCode == "zh",
+                        onClick = { onSelectLanguage("zh") },
+                        label = { Text("简体中文") },
+                    )
+                    FilterChip(
+                        selected = state.languageCode == "en",
+                        onClick = { onSelectLanguage("en") },
+                        label = { Text("English") },
+                    )
+                }
+            }
+        }
+        Spacer(modifier = Modifier.height(12.dp))
+    }
+}
+
+@Preview(showBackground = true, widthDp = 412, heightDp = 915, name = "Settings Sakura")
+@Composable
+fun SettingsScreenPreview() {
+    StageLogTheme(mode = StageLogThemeMode.SAKURA) {
+        Surface(color = LocalStageLogColors.current.canvas) {
+            SettingsScreen(
+                state = SettingsUiState(
+                    themeMode = StageLogThemeMode.SAKURA,
+                    authState = AuthUserState(
+                        isConfigured = true,
+                        isSignedIn = true,
+                        email = "chikachi@stagelog.jp",
+                    ),
+                ),
+                onSelectTheme = {},
+                onSelectLanguage = {},
+                onSignIn = { _, _ -> },
+                onSyncNow = {},
+                onSignOut = {},
+            )
+        }
+    }
+}
