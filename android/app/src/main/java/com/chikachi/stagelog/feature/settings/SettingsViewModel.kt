@@ -19,6 +19,7 @@ import javax.inject.Inject
 
 data class SettingsUiState(
     val dynamicColorEnabled: Boolean = true,
+    val advancedMaterialEnabled: Boolean = true,
     val themeMode: StageLogThemeMode = StageLogThemeMode.CLASSIC,
     val languageCode: String = "zh",
     val authState: AuthUserState = AuthUserState(isConfigured = false),
@@ -36,20 +37,31 @@ class SettingsViewModel @Inject constructor(
     private val isBusy = MutableStateFlow(false)
     private val message = MutableStateFlow<String?>(null)
 
+    private data class AppearancePrefs(
+        val dynamicColor: Boolean,
+        val advancedMaterial: Boolean,
+        val theme: StageLogThemeMode,
+        val lang: String,
+    )
+
     val uiState: StateFlow<SettingsUiState> = combine(
         combine(
             preferencesStore.dynamicColorEnabled,
+            preferencesStore.advancedMaterialEnabled,
             preferencesStore.themeMode,
             preferencesStore.languageCode,
-        ) { dynamicColor, theme, lang -> Triple(dynamicColor, theme, lang) },
+        ) { dynamicColor, advancedMaterial, theme, lang ->
+            AppearancePrefs(dynamicColor, advancedMaterial, theme, lang)
+        },
         supabaseService.authState,
         isBusy,
         message,
-    ) { (dynamicColor, theme, lang), auth, busy, msg ->
+    ) { prefs, auth, busy, msg ->
         SettingsUiState(
-            dynamicColorEnabled = dynamicColor,
-            themeMode = theme,
-            languageCode = lang,
+            dynamicColorEnabled = prefs.dynamicColor,
+            advancedMaterialEnabled = prefs.advancedMaterial,
+            themeMode = prefs.theme,
+            languageCode = prefs.lang,
             authState = auth,
             isBusy = busy,
             message = msg,
@@ -63,6 +75,12 @@ class SettingsViewModel @Inject constructor(
     fun setDynamicColorEnabled(enabled: Boolean) {
         viewModelScope.launch {
             preferencesStore.setDynamicColorEnabled(enabled)
+        }
+    }
+
+    fun setAdvancedMaterialEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesStore.setAdvancedMaterialEnabled(enabled)
         }
     }
 

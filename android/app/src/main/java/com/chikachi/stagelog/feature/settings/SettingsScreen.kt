@@ -50,6 +50,7 @@ import com.chikachi.stagelog.core.network.AuthUserState
 fun SettingsScreen(
     state: SettingsUiState,
     onToggleDynamicColor: (Boolean) -> Unit = {},
+    onToggleAdvancedMaterial: (Boolean) -> Unit = {},
     onSelectTheme: (StageLogThemeMode) -> Unit,
     onSelectLanguage: (String) -> Unit,
     onSignIn: (String, String) -> Unit,
@@ -215,6 +216,36 @@ fun SettingsScreen(
                     Switch(
                         checked = state.dynamicColorEnabled,
                         onCheckedChange = onToggleDynamicColor,
+                    )
+                }
+
+                HorizontalDivider(color = colors.line)
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text(
+                            text = "高级材质（实时毛玻璃）",
+                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = colors.ink,
+                        )
+                        Text(
+                            text = "GPU 实时背景模糊、微磨砂质感与玻璃高光描边",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.muted,
+                        )
+                    }
+                    Switch(
+                        checked = state.advancedMaterialEnabled,
+                        onCheckedChange = onToggleAdvancedMaterial,
                     )
                 }
 

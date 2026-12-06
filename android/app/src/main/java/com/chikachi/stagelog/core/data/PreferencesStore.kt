@@ -20,6 +20,7 @@ class PreferencesStore @Inject constructor(
 ) {
     private val themeKey = stringPreferencesKey("theme_mode")
     private val dynamicColorKey = booleanPreferencesKey("dynamic_color_enabled")
+    private val advancedMaterialKey = booleanPreferencesKey("advanced_material_enabled")
     private val languageKey = stringPreferencesKey("language_code")
 
     val themeMode: Flow<StageLogThemeMode> = context.settingsDataStore.data.map { prefs ->
@@ -29,6 +30,10 @@ class PreferencesStore @Inject constructor(
 
     val dynamicColorEnabled: Flow<Boolean> = context.settingsDataStore.data.map { prefs ->
         prefs[dynamicColorKey] ?: true
+    }
+
+    val advancedMaterialEnabled: Flow<Boolean> = context.settingsDataStore.data.map { prefs ->
+        prefs[advancedMaterialKey] ?: true
     }
 
     val languageCode: Flow<String> = context.settingsDataStore.data.map { prefs ->
@@ -41,6 +46,10 @@ class PreferencesStore @Inject constructor(
 
     suspend fun setDynamicColorEnabled(enabled: Boolean) {
         context.settingsDataStore.edit { it[dynamicColorKey] = enabled }
+    }
+
+    suspend fun setAdvancedMaterialEnabled(enabled: Boolean) {
+        context.settingsDataStore.edit { it[advancedMaterialKey] = enabled }
     }
 
     suspend fun setLanguageCode(code: String) {

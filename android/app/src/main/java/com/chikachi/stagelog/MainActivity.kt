@@ -71,6 +71,8 @@ import com.chikachi.stagelog.feature.tickets.TicketEditorScreen
 import com.chikachi.stagelog.feature.tickets.TicketsScreen
 import com.chikachi.stagelog.feature.tickets.TicketsViewModel
 import dagger.hilt.android.AndroidEntryPoint
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.haze
 
 private enum class MainTab(val label: String, val icon: ImageVector) {
     EVENTS("参战记录", Icons.Outlined.ConfirmationNumber),
@@ -179,6 +181,7 @@ private fun StageLogRoot(
             )
         } else {
             var isChromeVisible by remember { mutableStateOf(true) }
+            val hazeState = remember { HazeState() }
             val navItems = remember {
                 MainTab.entries.map { FloatingNavItem(it, it.label, it.icon) }
             }
@@ -224,90 +227,97 @@ private fun StageLogRoot(
                         .padding(top = innerPadding.calculateTopPadding())
                         .nestedScroll(nestedScrollConnection),
                 ) {
-                    when (currentTab) {
-                        MainTab.EVENTS -> EventsScreen(
-                            state = eventsState,
-                            onSearchQueryChange = eventsViewModel::onSearchQueryChange,
-                            onYearSelected = eventsViewModel::onYearSelected,
-                            onDisplayModeChange = eventsViewModel::onDisplayModeChange,
-                            onAddEvent = {
-                                editorViewModel.startNew()
-                                isEditingEvent = true
-                            },
-                            onOpenSharePoster = { isSharePosterOpen = true },
-                            onEditEvent = { event ->
-                                editorViewModel.startEditing(event)
-                                isEditingEvent = true
-                            },
-                            onDeleteEvent = eventsViewModel::onDeleteEvent,
-                            onFetchWeather = eventsViewModel::onFetchWeather,
-                            onLoadSampleData = eventsViewModel::onLoadSampleData,
-                        )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .haze(state = hazeState),
+                    ) {
+                        when (currentTab) {
+                            MainTab.EVENTS -> EventsScreen(
+                                state = eventsState,
+                                onSearchQueryChange = eventsViewModel::onSearchQueryChange,
+                                onYearSelected = eventsViewModel::onYearSelected,
+                                onDisplayModeChange = eventsViewModel::onDisplayModeChange,
+                                onAddEvent = {
+                                    editorViewModel.startNew()
+                                    isEditingEvent = true
+                                },
+                                onOpenSharePoster = { isSharePosterOpen = true },
+                                onEditEvent = { event ->
+                                    editorViewModel.startEditing(event)
+                                    isEditingEvent = true
+                                },
+                                onDeleteEvent = eventsViewModel::onDeleteEvent,
+                                onFetchWeather = eventsViewModel::onFetchWeather,
+                                onLoadSampleData = eventsViewModel::onLoadSampleData,
+                            )
 
-                        MainTab.TICKETS -> TicketsScreen(
-                            state = ticketsState,
-                            onStatusSelected = ticketsViewModel::onStatusFilterSelected,
-                            onAddTicket = {
-                                ticketsViewModel.startNewTicket()
-                                isEditingTicket = true
-                            },
-                            onAddRound = { group ->
-                                ticketsViewModel.startAddRound(group)
-                                isEditingTicket = true
-                            },
-                            onEditTicket = { ticket ->
-                                ticketsViewModel.startEditing(ticket)
-                                isEditingTicket = true
-                            },
-                            onDeleteTicket = ticketsViewModel::onDeleteTicket,
-                            onConvertToEvent = { ticket ->
-                                editorViewModel.startNew()
-                                editorViewModel.updateField {
-                                    it.copy(
-                                        title = ticket.eventTitle,
-                                        artist = ticket.artist,
-                                        date = ticket.eventDate.ifBlank { it.date },
-                                        venueId = ticket.venueId,
-                                        venueName = ticket.venueName,
-                                        city = ticket.city,
-                                        ticketType = ticket.ticketType.ifBlank { ticket.roundName },
-                                    )
-                                }
-                                isEditingEvent = true
-                            },
-                            onLoadSampleTickets = ticketsViewModel::onLoadSampleTickets,
-                        )
+                            MainTab.TICKETS -> TicketsScreen(
+                                state = ticketsState,
+                                onStatusSelected = ticketsViewModel::onStatusFilterSelected,
+                                onAddTicket = {
+                                    ticketsViewModel.startNewTicket()
+                                    isEditingTicket = true
+                                },
+                                onAddRound = { group ->
+                                    ticketsViewModel.startAddRound(group)
+                                    isEditingTicket = true
+                                },
+                                onEditTicket = { ticket ->
+                                    ticketsViewModel.startEditing(ticket)
+                                    isEditingTicket = true
+                                },
+                                onDeleteTicket = ticketsViewModel::onDeleteTicket,
+                                onConvertToEvent = { ticket ->
+                                    editorViewModel.startNew()
+                                    editorViewModel.updateField {
+                                        it.copy(
+                                            title = ticket.eventTitle,
+                                            artist = ticket.artist,
+                                            date = ticket.eventDate.ifBlank { it.date },
+                                            venueId = ticket.venueId,
+                                            venueName = ticket.venueName,
+                                            city = ticket.city,
+                                            ticketType = ticket.ticketType.ifBlank { ticket.roundName },
+                                        )
+                                    }
+                                    isEditingEvent = true
+                                },
+                                onLoadSampleTickets = ticketsViewModel::onLoadSampleTickets,
+                            )
 
-                        MainTab.EXPLORE -> ExploreScreen(
-                            state = exploreState,
-                            onTabSelected = exploreViewModel::onTabSelected,
-                            onSearchQueryChange = exploreViewModel::onSearchQueryChange,
-                            onQuickAddAtBuiltInVenue = { venue ->
-                                editorViewModel.startNew()
-                                editorViewModel.selectBuiltInVenue(venue)
-                                isEditingEvent = true
-                            },
-                            onQuickAddAtOnlineVenue = { place ->
-                                editorViewModel.startNew()
-                                editorViewModel.selectOnlineVenue(place)
-                                isEditingEvent = true
-                            },
-                        )
+                            MainTab.EXPLORE -> ExploreScreen(
+                                state = exploreState,
+                                onTabSelected = exploreViewModel::onTabSelected,
+                                onSearchQueryChange = exploreViewModel::onSearchQueryChange,
+                                onQuickAddAtBuiltInVenue = { venue ->
+                                    editorViewModel.startNew()
+                                    editorViewModel.selectBuiltInVenue(venue)
+                                    isEditingEvent = true
+                                },
+                                onQuickAddAtOnlineVenue = { place ->
+                                    editorViewModel.startNew()
+                                    editorViewModel.selectOnlineVenue(place)
+                                    isEditingEvent = true
+                                },
+                            )
 
-                        MainTab.INSIGHTS -> InsightsScreen(
-                            state = insightsState,
-                            onTabSelected = insightsViewModel::onTabSelected,
-                        )
+                            MainTab.INSIGHTS -> InsightsScreen(
+                                state = insightsState,
+                                onTabSelected = insightsViewModel::onTabSelected,
+                            )
 
-                        MainTab.SETTINGS -> SettingsScreen(
-                            state = settingsState,
-                            onToggleDynamicColor = settingsViewModel::setDynamicColorEnabled,
-                            onSelectTheme = settingsViewModel::setThemeMode,
-                            onSelectLanguage = settingsViewModel::setLanguageCode,
-                            onSignIn = settingsViewModel::signIn,
-                            onSyncNow = settingsViewModel::syncNow,
-                            onSignOut = settingsViewModel::signOut,
-                        )
+                            MainTab.SETTINGS -> SettingsScreen(
+                                state = settingsState,
+                                onToggleDynamicColor = settingsViewModel::setDynamicColorEnabled,
+                                onToggleAdvancedMaterial = settingsViewModel::setAdvancedMaterialEnabled,
+                                onSelectTheme = settingsViewModel::setThemeMode,
+                                onSelectLanguage = settingsViewModel::setLanguageCode,
+                                onSignIn = settingsViewModel::signIn,
+                                onSyncNow = settingsViewModel::syncNow,
+                                onSignOut = settingsViewModel::signOut,
+                            )
+                        }
                     }
 
                     if (currentTab == MainTab.EVENTS || currentTab == MainTab.TICKETS) {
@@ -343,6 +353,8 @@ private fun StageLogRoot(
                         selectedId = currentTab,
                         visible = isChromeVisible,
                         onSelect = { currentTab = it },
+                        hazeState = hazeState,
+                        advancedMaterialEnabled = settingsState.advancedMaterialEnabled,
                         modifier = Modifier.align(Alignment.BottomCenter),
                     )
                 }
@@ -391,11 +403,12 @@ private fun PhasePlaceholderScreen(
     }
 }
 
-@Preview(showBackground = true, widthDp = 412, heightDp = 915, name = "Floating Pill Nav Classic")
+@Preview(showBackground = true, widthDp = 412, heightDp = 915, name = "Floating Glass Nav Classic")
 @Composable
 fun StageLogAppShellPreview() {
     StageLogTheme(mode = StageLogThemeMode.CLASSIC) {
         val colors = LocalStageLogColors.current
+        val hazeState = remember { HazeState() }
         val navItems = MainTab.entries.map { FloatingNavItem(it, it.label, it.icon) }
         Scaffold(containerColor = colors.canvas) { innerPadding ->
             Box(
@@ -403,24 +416,30 @@ fun StageLogAppShellPreview() {
                     .fillMaxSize()
                     .padding(top = innerPadding.calculateTopPadding()),
             ) {
-                EventsScreen(
-                    state = EventsUiState(
-                        allEvents = SampleEvents.list,
-                        filteredEvents = SampleEvents.list,
-                        years = listOf("2026"),
-                        totalCount = 12,
-                        thisYearCount = 5,
-                        uniqueVenueCount = 7,
-                    ),
-                    onSearchQueryChange = {},
-                    onYearSelected = {},
-                    onDisplayModeChange = {},
-                    onAddEvent = {},
-                    onEditEvent = {},
-                    onDeleteEvent = {},
-                    onFetchWeather = {},
-                    onLoadSampleData = {},
-                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .haze(state = hazeState),
+                ) {
+                    EventsScreen(
+                        state = EventsUiState(
+                            allEvents = SampleEvents.list,
+                            filteredEvents = SampleEvents.list,
+                            years = listOf("2026"),
+                            totalCount = 12,
+                            thisYearCount = 5,
+                            uniqueVenueCount = 7,
+                        ),
+                        onSearchQueryChange = {},
+                        onYearSelected = {},
+                        onDisplayModeChange = {},
+                        onAddEvent = {},
+                        onEditEvent = {},
+                        onDeleteEvent = {},
+                        onFetchWeather = {},
+                        onLoadSampleData = {},
+                    )
+                }
                 FloatingActionButton(
                     onClick = {},
                     containerColor = colors.accent,
@@ -437,6 +456,8 @@ fun StageLogAppShellPreview() {
                     selectedId = MainTab.EVENTS,
                     visible = true,
                     onSelect = {},
+                    hazeState = hazeState,
+                    advancedMaterialEnabled = true,
                     modifier = Modifier.align(Alignment.BottomCenter),
                 )
             }
@@ -444,11 +465,12 @@ fun StageLogAppShellPreview() {
     }
 }
 
-@Preview(showBackground = true, widthDp = 412, heightDp = 915, name = "Floating Pill Nav Night")
+@Preview(showBackground = true, widthDp = 412, heightDp = 915, name = "Floating Glass Nav Night")
 @Composable
 fun StageLogAppShellNightPreview() {
     StageLogTheme(mode = StageLogThemeMode.NIGHT) {
         val colors = LocalStageLogColors.current
+        val hazeState = remember { HazeState() }
         val navItems = MainTab.entries.map { FloatingNavItem(it, it.label, it.icon) }
         Scaffold(containerColor = colors.canvas) { innerPadding ->
             Box(
@@ -456,24 +478,30 @@ fun StageLogAppShellNightPreview() {
                     .fillMaxSize()
                     .padding(top = innerPadding.calculateTopPadding()),
             ) {
-                EventsScreen(
-                    state = EventsUiState(
-                        allEvents = SampleEvents.list,
-                        filteredEvents = SampleEvents.list,
-                        years = listOf("2026"),
-                        totalCount = 12,
-                        thisYearCount = 5,
-                        uniqueVenueCount = 7,
-                    ),
-                    onSearchQueryChange = {},
-                    onYearSelected = {},
-                    onDisplayModeChange = {},
-                    onAddEvent = {},
-                    onEditEvent = {},
-                    onDeleteEvent = {},
-                    onFetchWeather = {},
-                    onLoadSampleData = {},
-                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .haze(state = hazeState),
+                ) {
+                    EventsScreen(
+                        state = EventsUiState(
+                            allEvents = SampleEvents.list,
+                            filteredEvents = SampleEvents.list,
+                            years = listOf("2026"),
+                            totalCount = 12,
+                            thisYearCount = 5,
+                            uniqueVenueCount = 7,
+                        ),
+                        onSearchQueryChange = {},
+                        onYearSelected = {},
+                        onDisplayModeChange = {},
+                        onAddEvent = {},
+                        onEditEvent = {},
+                        onDeleteEvent = {},
+                        onFetchWeather = {},
+                        onLoadSampleData = {},
+                    )
+                }
                 FloatingActionButton(
                     onClick = {},
                     containerColor = colors.accent,
@@ -490,6 +518,8 @@ fun StageLogAppShellNightPreview() {
                     selectedId = MainTab.EVENTS,
                     visible = true,
                     onSelect = {},
+                    hazeState = hazeState,
+                    advancedMaterialEnabled = true,
                     modifier = Modifier.align(Alignment.BottomCenter),
                 )
             }

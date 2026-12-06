@@ -126,4 +126,5 @@ dependencies {
     implementation(libs.coil.network.okhttp)
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.androidx.glance.appwidget)
+    implementation(libs.haze)
 }

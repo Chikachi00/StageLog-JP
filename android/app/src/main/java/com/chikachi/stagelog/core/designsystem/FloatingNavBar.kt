@@ -28,6 +28,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -35,6 +37,10 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.HazeStyle
+import dev.chrisbanes.haze.HazeTint
+import dev.chrisbanes.haze.hazeChild
 
 data class FloatingNavItem<T>(
     val id: T,
@@ -49,6 +55,8 @@ fun <T> FloatingPillNavBar(
     visible: Boolean,
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
+    hazeState: HazeState? = null,
+    advancedMaterialEnabled: Boolean = true,
 ) {
     val colors = LocalStageLogColors.current
     val haptic = LocalHapticFeedback.current
@@ -64,6 +72,35 @@ fun <T> FloatingPillNavBar(
         label = "floating-nav-alpha",
     )
 
+    val useGlass = advancedMaterialEnabled && hazeState != null
+    val pillShape = RoundedCornerShape(999.dp)
+
+    val glassStyle = remember(colors.surface, colors.isDark) {
+        HazeStyle(
+            backgroundColor = colors.surface,
+            tint = HazeTint(
+                color = colors.surface.copy(alpha = if (colors.isDark) 0.54f else 0.64f),
+            ),
+            blurRadius = 24.dp,
+            noiseFactor = 0.08f,
+        )
+    }
+
+    // Specular glass rim highlight: luminous top edge fading down to subtle rim
+    val borderStroke = if (useGlass) {
+        BorderStroke(
+            width = 1.dp,
+            brush = Brush.verticalGradient(
+                colors = listOf(
+                    Color.White.copy(alpha = if (colors.isDark) 0.28f else 0.88f),
+                    colors.line.copy(alpha = if (colors.isDark) 0.55f else 0.65f),
+                ),
+            ),
+        )
+    } else {
+        BorderStroke(1.dp, colors.line)
+    }
+
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -78,11 +115,19 @@ fun <T> FloatingPillNavBar(
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(64.dp),
-            shape = RoundedCornerShape(999.dp),
-            color = colors.surface.copy(alpha = 0.96f),
-            border = BorderStroke(1.dp, colors.line),
-            shadowElevation = 10.dp,
+                .height(64.dp)
+                .clip(pillShape)
+                .then(
+                    if (useGlass && hazeState != null) {
+                        Modifier.hazeChild(state = hazeState, style = glassStyle)
+                    } else {
+                        Modifier
+                    },
+                ),
+            shape = pillShape,
+            color = if (useGlass) Color.Transparent else colors.surface.copy(alpha = 0.98f),
+            border = borderStroke,
+            shadowElevation = if (useGlass) 0.dp else 8.dp,
         ) {
             Row(
                 modifier = Modifier
@@ -94,7 +139,7 @@ fun <T> FloatingPillNavBar(
                 items.forEach { item ->
                     val isSelected = item.id == selectedId
                     val pillBg by animateColorAsState(
-                        targetValue = if (isSelected) colors.accentSoft else colors.surface.copy(alpha = 0f),
+                        targetValue = if (isSelected) colors.accentSoft else Color.Transparent,
                         animationSpec = tween(180),
                         label = "tab-bg",
                     )
@@ -107,7 +152,7 @@ fun <T> FloatingPillNavBar(
                     Surface(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(999.dp))
+                            .clip(pillShape)
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null,
@@ -116,7 +161,7 @@ fun <T> FloatingPillNavBar(
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 onSelect(item.id)
                             },
-                        shape = RoundedCornerShape(999.dp),
+                        shape = pillShape,
                         color = pillBg,
                     ) {
                         Column(
