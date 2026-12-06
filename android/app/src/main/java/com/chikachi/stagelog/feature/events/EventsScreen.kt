@@ -54,6 +54,7 @@ fun EventsScreen(
     onYearSelected: (String) -> Unit,
     onDisplayModeChange: (EventsDisplayMode) -> Unit,
     onAddEvent: () -> Unit,
+    onOpenSharePoster: () -> Unit = {},
     onEditEvent: (EventRecord) -> Unit,
     onDeleteEvent: (String) -> Unit,
     onFetchWeather: (EventRecord) -> Unit,
@@ -79,17 +80,49 @@ fun EventsScreen(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
-                            text = "LIVE CONCERT ARCHIVE",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = colors.accent,
-                        )
-                        Text(
-                            text = "把每一次 Live 记成一张票根。",
-                            style = MaterialTheme.typography.headlineSmall,
-                            color = colors.ink,
-                        )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.Top,
+                    ) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(
+                                text = "LIVE CONCERT ARCHIVE",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.accent,
+                            )
+                            Text(
+                                text = "把每一次 Live 记成一张票根。",
+                                style = MaterialTheme.typography.headlineSmall,
+                                color = colors.ink,
+                            )
+                        }
+                        Surface(
+                            onClick = onOpenSharePoster,
+                            shape = RoundedCornerShape(999.dp),
+                            color = colors.accentSoft,
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.AutoAwesome,
+                                    contentDescription = null,
+                                    tint = colors.accent,
+                                    modifier = Modifier.size(14.dp),
+                                )
+                                Text(
+                                    text = "分享海报",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = colors.accent,
+                                )
+                            }
+                        }
                     }
 
                     Row(

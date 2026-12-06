@@ -55,6 +55,7 @@ import com.chikachi.stagelog.feature.explore.ExploreScreen
 import com.chikachi.stagelog.feature.explore.ExploreViewModel
 import com.chikachi.stagelog.feature.insights.InsightsScreen
 import com.chikachi.stagelog.feature.insights.InsightsViewModel
+import com.chikachi.stagelog.feature.poster.SharePosterScreen
 import com.chikachi.stagelog.feature.settings.SettingsScreen
 import com.chikachi.stagelog.feature.settings.SettingsViewModel
 import com.chikachi.stagelog.feature.tickets.TicketEditorScreen
@@ -101,7 +102,17 @@ private fun StageLogRoot(
     var currentTab by rememberSaveable { mutableStateOf(MainTab.EVENTS) }
     var isEditingEvent by rememberSaveable { mutableStateOf(false) }
     var isEditingTicket by rememberSaveable { mutableStateOf(false) }
+    var isSharePosterOpen by rememberSaveable { mutableStateOf(false) }
+    var posterFeedback by remember { mutableStateOf<String?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
+
+    LaunchedEffect(posterFeedback) {
+        val msg = posterFeedback
+        if (!msg.isNullOrBlank()) {
+            snackbarHostState.showSnackbar(msg)
+            posterFeedback = null
+        }
+    }
 
     LaunchedEffect(eventsState.statusMessage) {
         val msg = eventsState.statusMessage
@@ -146,6 +157,13 @@ private fun StageLogRoot(
                         isEditingTicket = false
                     }
                 },
+            )
+        } else if (isSharePosterOpen) {
+            SharePosterScreen(
+                events = eventsState.allEvents,
+                initialTheme = settingsState.themeMode,
+                onBack = { isSharePosterOpen = false },
+                onFeedback = { msg -> posterFeedback = msg },
             )
         } else {
             Scaffold(
@@ -203,6 +221,7 @@ private fun StageLogRoot(
                             editorViewModel.startNew()
                             isEditingEvent = true
                         },
+                        onOpenSharePoster = { isSharePosterOpen = true },
                         onEditEvent = { event ->
                             editorViewModel.startEditing(event)
                             isEditingEvent = true
