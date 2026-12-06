@@ -1,20 +1,41 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { BarChart3, LineChart, Map, MapPinned, Sparkles } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { EventForm } from "./components/EventForm";
 import { EventList } from "./components/EventList";
 import { FilterBar } from "./components/FilterBar";
-import { Analytics } from "./components/Analytics";
 import { Header } from "./components/Header";
-import { BackupPanel } from "./components/BackupPanel";
 import { FloatingAddButton } from "./components/FloatingAddButton";
-import { FootprintMapPage } from "./components/FootprintMapPage";
 import { MobileBottomNav } from "./components/MobileBottomNav";
-import { SharePosterModal } from "./components/SharePosterModal";
+import { SubViewTabs } from "./components/SubViewTabs";
+import { Toast } from "./components/Toast";
+import { ViewSkeleton } from "./components/ViewSkeleton";
 import type { AppView } from "./components/Header";
-import { Statistics } from "./components/Statistics";
-import { TicketManager } from "./components/TicketManager";
-import { Timeline } from "./components/Timeline";
-import { VenuesPage } from "./components/VenuesPage";
+import { getViewFromUrl, syncViewToUrl } from "./utils/viewRouting";
+
+const EventForm = lazy(() =>
+  import("./components/EventForm").then((m) => ({ default: m.EventForm })),
+);
+const Analytics = lazy(() =>
+  import("./components/Analytics").then((m) => ({ default: m.Analytics })),
+);
+const FootprintMapPage = lazy(() =>
+  import("./components/FootprintMapPage").then((m) => ({ default: m.FootprintMapPage })),
+);
+const SharePosterModal = lazy(() =>
+  import("./components/SharePosterModal").then((m) => ({ default: m.SharePosterModal })),
+);
+const Statistics = lazy(() =>
+  import("./components/Statistics").then((m) => ({ default: m.Statistics })),
+);
+const TicketManager = lazy(() =>
+  import("./components/TicketManager").then((m) => ({ default: m.TicketManager })),
+);
+const Timeline = lazy(() =>
+  import("./components/Timeline").then((m) => ({ default: m.Timeline })),
+);
+const VenuesPage = lazy(() =>
+  import("./components/VenuesPage").then((m) => ({ default: m.VenuesPage })),
+);
 import { useAuth } from "./context/AuthContext";
 import { useUserSettings } from "./context/UserSettingsContext";
 import { createSampleEvents } from "./data/sampleEvents";
@@ -521,7 +542,11 @@ function App() {
   const [isImportingLocalTickets, setIsImportingLocalTickets] = useState(false);
   const [isSavingEvent, setIsSavingEvent] = useState(false);
   const [activeView, setActiveView] = useState<AppView>(() =>
-    initialEventFormSession ? "add" : initialTicketFormSession ? "tickets" : "events",
+    initialEventFormSession
+      ? "add"
+      : initialTicketFormSession
+        ? "tickets"
+        : getViewFromUrl() ?? "events",
   );
   const [eventFormSession, setEventFormSession] = useState<EventFormSession | null>(
     initialEventFormSession,
@@ -1658,6 +1683,34 @@ function App() {
     };
   };
 
+  useEffect(() => {
+    syncViewToUrl(activeView, false);
+  }, [activeView]);
+
+  useEffect(() => {
+    const handlePopState = () => {
+      const nextView = getViewFromUrl() ?? "events";
+      setActiveView(nextView);
+    };
+
+    window.addEventListener("popstate", handlePopState);
+    return () => window.removeEventListener("popstate", handlePopState);
+  }, []);
+
+  const heroSummary = useMemo(() => {
+    const currentYear = String(new Date().getFullYear());
+    const thisYearCount = events.filter((event) => getEventYear(event.date) === currentYear).length;
+    const uniqueVenues = new Set(
+      events.map((event) => event.venueId || event.venueName).filter(Boolean),
+    ).size;
+
+    return {
+      total: events.length,
+      thisYear: thisYearCount,
+      venues: uniqueVenues,
+    };
+  }, [events]);
+
   const isEventsResolving = authLoading || eventsLoading;
   const currentEditingEvent = editingEventId
     ? events.find((event) => event.id === editingEventId) ?? null
@@ -1680,6 +1733,8 @@ function App() {
         theme={theme}
         totalEvents={events.length}
         isCloudMode={isCloudMode}
+        isSyncing={eventsLoading || ticketsLoading || customVenuesLoading}
+        hasSyncError={Boolean(cloudError || customVenueError)}
         localEventCount={localEventCount}
         localTicketCount={localTicketCount}
         events={events}
@@ -1700,210 +1755,223 @@ function App() {
       <FloatingAddButton onNavigate={handleNavigate} />
 
       <main className="app-main">
-        <section className="hero-panel">
-          <div>
-            <span className="eyebrow">{t("app.heroEyebrow")}</span>
-            <h2>{t("app.heroTitle")}</h2>
+        {cloudError || customVenueError ? (
+          <div className="sync-error-banner" role="alert">
+            <span>{cloudError || customVenueError}</span>
           </div>
-          <div className="hero-panel__actions">
-            <p>{t("app.heroDescription")}</p>
-            <button className="primary-button share-poster-cta" type="button" onClick={() => setIsSharePosterOpen(true)}>
-              {t("sharePoster.cta")}
-            </button>
-          </div>
-        </section>
-
-        <SharePosterModal
-          events={events}
-          isOpen={isSharePosterOpen}
-          theme={theme}
-          ticketApplications={ticketApplications}
-          onClose={() => setIsSharePosterOpen(false)}
-        />
-
-        <section className="sync-panel" aria-label={t("auth.cloudSync")}>
-          <div>
-            <span>{t("auth.cloudSync")}</span>
-            <strong>{isCloudMode ? t("auth.cloudMode") : t("auth.localMode")}</strong>
-          </div>
-          <p>{isCloudMode ? t("auth.cloudModeDescription") : t("auth.localModeDescription")}</p>
-          {!isSupabaseConfigured ? <p>{t("auth.notConfigured")}</p> : null}
-          {eventsLoading ? <p>{t("auth.loadingCloudEvents")}</p> : null}
-          {ticketsLoading ? <p>{t("tickets.loadingCloudTickets")}</p> : null}
-          {customVenuesLoading ? <p>{t("venueSearch.loadingCustomVenues")}</p> : null}
-          {cloudError ? <p className="sync-panel__error">{cloudError}</p> : null}
-          {customVenueError ? <p className="sync-panel__error">{customVenueError}</p> : null}
-          {isCloudMode && localEventCount > 0 ? (
-            <button
-              className="ghost-button"
-              type="button"
-              disabled={isImportingLocalEvents}
-              onClick={handleImportLocalDataToCloud}
-            >
-              {isImportingLocalEvents ? t("auth.importing") : t("auth.importLocalData")}
-            </button>
-          ) : null}
-          {isCloudMode && localTicketCount > 0 ? (
-            <button
-              className="ghost-button"
-              type="button"
-              disabled={isImportingLocalTickets}
-              onClick={handleImportLocalTicketsToCloud}
-            >
-              {isImportingLocalTickets ? t("auth.importing") : t("auth.importLocalTickets")}
-            </button>
-          ) : null}
-          <BackupPanel
-            customVenues={customVenues}
-            events={events}
-            mode={isCloudMode ? "cloud" : "local"}
-            profile={profile}
-            settings={{ language, theme }}
-            ticketApplications={ticketApplications}
-            userEmail={user?.email}
-            onImportBackup={handleImportBackup}
-          />
-        </section>
-
-        {notice ? <p className="notice" role="status">{notice}</p> : null}
-
-        {activeView === "events" ? (
-          <>
-            <div className="section-heading">
-              <div>
-                <span className="eyebrow">{t("events.savedRecords")}</span>
-                <h2>{t("events.title")}</h2>
-              </div>
-            </div>
-            <FilterBar
-              artists={filterOptions.artists}
-              filters={filters}
-              venues={filterOptions.venues}
-              years={filterOptions.years}
-              onChange={setFilters}
-              onClear={() => setFilters(defaultFilters)}
-            />
-            {isEventsResolving ? (
-              <section className="empty-state">
-                <h2>{t("auth.loadingCloudEvents")}</h2>
-                <p>{isCloudMode ? t("auth.cloudModeDescription") : t("auth.localModeDescription")}</p>
-              </section>
-            ) : (
-              <EventList
-                customVenues={customVenues}
-                events={filteredEvents}
-                fetchingWeatherId={fetchingWeatherId}
-                isCompletelyEmpty={events.length === 0}
-                weatherErrors={weatherErrors}
-                onDelete={handleDelete}
-                onEdit={handleEdit}
-                onFetchWeather={handleFetchWeather}
-                onLoadSampleData={handleLoadSampleData}
-                onViewVenueMap={handleViewVenueMap}
-              />
-            )}
-          </>
         ) : null}
 
-        {activeView === "timeline" ? <Timeline events={events} onEdit={handleEdit} /> : null}
-
-        {activeView === "footprint" ? (
-          <FootprintMapPage customVenues={customVenues} events={events} venues={venues} />
-        ) : null}
-
-        {activeView === "venues" ? (
-          <VenuesPage
-            customVenueError={customVenueError}
-            customVenues={customVenues}
-            customVenuesLoading={customVenuesLoading}
-            events={events}
-            selectedVenueId={selectedVenueId}
-            ticketApplications={ticketApplications}
-            onCreateCustomVenue={handleCreateCustomVenue}
-            onDeleteCustomVenue={handleDeleteCustomVenue}
-            onEdit={handleEdit}
-            onUpdateCustomVenue={handleUpdateCustomVenue}
-          />
-        ) : null}
-
-        {activeView === "statistics" ? (
-          <Statistics events={events} ticketApplications={ticketApplications} />
-        ) : null}
-
-        {activeView === "analytics" ? (
-          <Analytics events={events} ticketApplications={ticketApplications} venues={venues} />
-        ) : null}
-
-        {activeView === "tickets" ? (
-          <TicketManager
-            applications={ticketApplications}
-            customVenues={customVenues}
-            editingApplication={currentEditingApplication}
-            events={events}
-            isEditingApplicationLoading={isEditingTicketLoading}
-            isEditingApplicationMissing={isEditingTicketMissing}
-            roundPreset={ticketRoundPreset}
-            venues={venues}
-            onAddRoundToGroup={handleAddTicketRoundToGroup}
-            onCancelEditing={handleCancelTicketEditing}
-            onCreateEventRecord={handleCreateEventFromApplication}
-            onCreateCustomVenue={handleCreateCustomVenue}
-            onDelete={handleDeleteTicketApplication}
-            onEdit={handleEditTicketApplication}
-            onSave={handleSaveTicketApplication}
-            onStartNewTicket={handleStartNewTicketApplication}
-          />
-        ) : null}
-
-        {isEditingEventLoading ? (
-          <section className="empty-state">
-            <h2>{t("auth.loadingCloudEvents")}</h2>
-            <p>{t("auth.cloudModeDescription")}</p>
-          </section>
-        ) : null}
-
-        {isEditingEventMissing ? (
-          <section className="empty-state">
-            <h2>{t("eventForm.notFound")}</h2>
-          </section>
-        ) : null}
-
-        {activeView === "add" && !isEditingEventLoading && !isEditingEventMissing ? (
-          <div ref={eventFormRef} className="event-form-anchor">
-            <EventForm
-              customVenues={customVenues}
-              draftKeyOverride={
-                eventSourceTicketId ? getEventFromTicketDraftKey(eventSourceTicketId) : undefined
-              }
-              editingEvent={currentEditingEvent}
-              eventPreset={eventFormPreset}
+        {isSharePosterOpen ? (
+          <Suspense fallback={null}>
+            <SharePosterModal
               events={events}
-              focusRequestId={eventFormFocusRequestId}
-              initialFocus={eventSourceTicketId ? "title" : null}
-              isSaving={isSavingEvent}
-              useCloudImages={isCloudMode}
-              venues={venues}
-              onCreateCustomVenue={handleCreateCustomVenue}
-              onCancelEditing={() => {
-                if (eventFormSession?.mode === "edit") {
-                  clearDraft(getEventDraftKey(eventFormSession.editingEventId));
-                } else {
-                  clearDraft(getEventDraftKey());
-                }
-                if (eventSourceTicketId) {
-                  clearDraft(getEventFromTicketDraftKey(eventSourceTicketId));
-                }
-                setEditingEvent(null);
-                setEditingEventId(null);
-                setEventFormPreset(null);
-                setEventFormSession(null);
-                setActiveView("events");
-              }}
-              onSave={handleSaveEvent}
+              isOpen={isSharePosterOpen}
+              theme={theme}
+              ticketApplications={ticketApplications}
+              onClose={() => setIsSharePosterOpen(false)}
             />
-          </div>
+          </Suspense>
         ) : null}
+
+        <div className="view-stage" key={activeView}>
+          {activeView === "events" ? (
+            <>
+              <section className="hero-panel">
+                <div className="hero-panel__copy">
+                  <span className="eyebrow">{t("app.heroEyebrow")}</span>
+                  <h2>{t("app.heroTitle")}</h2>
+                  <p className="hero-panel__description">{t("app.heroDescription")}</p>
+                </div>
+                <div className="hero-panel__aside">
+                  <dl className="hero-metrics" aria-label={t("events.savedRecords")}>
+                    <div className="hero-metrics__item">
+                      <dt>{t("app.statTotal")}</dt>
+                      <dd className="tabular-nums">{heroSummary.total}</dd>
+                    </div>
+                    <div className="hero-metrics__item">
+                      <dt>{t("app.statThisYear")}</dt>
+                      <dd className="tabular-nums">{heroSummary.thisYear}</dd>
+                    </div>
+                    <div className="hero-metrics__item">
+                      <dt>{t("app.statVenues")}</dt>
+                      <dd className="tabular-nums">{heroSummary.venues}</dd>
+                    </div>
+                  </dl>
+                  <button
+                    className="primary-button share-poster-cta"
+                    type="button"
+                    onClick={() => setIsSharePosterOpen(true)}
+                  >
+                    <Sparkles size={15} aria-hidden="true" />
+                    {t("sharePoster.cta")}
+                  </button>
+                </div>
+              </section>
+
+              <FilterBar
+                artists={filterOptions.artists}
+                filters={filters}
+                venues={filterOptions.venues}
+                years={filterOptions.years}
+                onChange={setFilters}
+                onClear={() => setFilters(defaultFilters)}
+              />
+              {isEventsResolving ? (
+                <ViewSkeleton variant="cards" label={t("auth.loadingCloudEvents")} />
+              ) : (
+                <EventList
+                  customVenues={customVenues}
+                  events={filteredEvents}
+                  fetchingWeatherId={fetchingWeatherId}
+                  isCompletelyEmpty={events.length === 0}
+                  weatherErrors={weatherErrors}
+                  onDelete={handleDelete}
+                  onEdit={handleEdit}
+                  onFetchWeather={handleFetchWeather}
+                  onLoadSampleData={handleLoadSampleData}
+                  onViewVenueMap={handleViewVenueMap}
+                />
+              )}
+            </>
+          ) : null}
+
+          {activeView === "timeline" ? (
+            <Suspense fallback={<ViewSkeleton variant="panel" label={t("nav.timeline")} />}>
+              <Timeline events={events} onEdit={handleEdit} />
+            </Suspense>
+          ) : null}
+
+          {activeView === "footprint" || activeView === "venues" ? (
+            <>
+              <SubViewTabs
+                activeId={activeView}
+                ariaLabel={t("nav.explore")}
+                items={[
+                  { id: "footprint", label: t("nav.footprint"), icon: Map },
+                  { id: "venues", label: t("nav.venues"), icon: MapPinned },
+                ]}
+                onChange={(nextTab) => handleNavigate(nextTab)}
+              />
+              {activeView === "footprint" ? (
+                <Suspense fallback={<ViewSkeleton variant="map" label={t("nav.footprint")} />}>
+                  <FootprintMapPage customVenues={customVenues} events={events} venues={venues} />
+                </Suspense>
+              ) : (
+                <Suspense fallback={<ViewSkeleton variant="cards" label={t("nav.venues")} />}>
+                  <VenuesPage
+                    customVenueError={customVenueError}
+                    customVenues={customVenues}
+                    customVenuesLoading={customVenuesLoading}
+                    events={events}
+                    selectedVenueId={selectedVenueId}
+                    ticketApplications={ticketApplications}
+                    onCreateCustomVenue={handleCreateCustomVenue}
+                    onDeleteCustomVenue={handleDeleteCustomVenue}
+                    onEdit={handleEdit}
+                    onUpdateCustomVenue={handleUpdateCustomVenue}
+                  />
+                </Suspense>
+              )}
+            </>
+          ) : null}
+
+          {activeView === "statistics" || activeView === "analytics" ? (
+            <>
+              <SubViewTabs
+                activeId={activeView}
+                ariaLabel={t("nav.insights")}
+                items={[
+                  { id: "statistics", label: t("nav.statistics"), icon: BarChart3 },
+                  { id: "analytics", label: t("nav.analytics"), icon: LineChart },
+                ]}
+                onChange={(nextTab) => handleNavigate(nextTab)}
+              />
+              {activeView === "statistics" ? (
+                <Suspense fallback={<ViewSkeleton variant="panel" label={t("nav.statistics")} />}>
+                  <Statistics events={events} ticketApplications={ticketApplications} />
+                </Suspense>
+              ) : (
+                <Suspense fallback={<ViewSkeleton variant="panel" label={t("nav.analytics")} />}>
+                  <Analytics events={events} ticketApplications={ticketApplications} venues={venues} />
+                </Suspense>
+              )}
+            </>
+          ) : null}
+
+          {activeView === "tickets" ? (
+            <Suspense fallback={<ViewSkeleton variant="panel" label={t("nav.tickets")} />}>
+              <TicketManager
+                applications={ticketApplications}
+                customVenues={customVenues}
+                editingApplication={currentEditingApplication}
+                events={events}
+                isEditingApplicationLoading={isEditingTicketLoading}
+                isEditingApplicationMissing={isEditingTicketMissing}
+                roundPreset={ticketRoundPreset}
+                venues={venues}
+                onAddRoundToGroup={handleAddTicketRoundToGroup}
+                onCancelEditing={handleCancelTicketEditing}
+                onCreateEventRecord={handleCreateEventFromApplication}
+                onCreateCustomVenue={handleCreateCustomVenue}
+                onDelete={handleDeleteTicketApplication}
+                onEdit={handleEditTicketApplication}
+                onSave={handleSaveTicketApplication}
+                onStartNewTicket={handleStartNewTicketApplication}
+              />
+            </Suspense>
+          ) : null}
+
+          {isEditingEventLoading ? (
+            <ViewSkeleton variant="form" label={t("auth.loadingCloudEvents")} />
+          ) : null}
+
+          {isEditingEventMissing ? (
+            <section className="empty-state">
+              <h2>{t("eventForm.notFound")}</h2>
+            </section>
+          ) : null}
+
+          {activeView === "add" && !isEditingEventLoading && !isEditingEventMissing ? (
+            <div ref={eventFormRef} className="event-form-anchor">
+              <Suspense fallback={<ViewSkeleton variant="form" label={t("nav.add")} />}>
+                <EventForm
+                  customVenues={customVenues}
+                  draftKeyOverride={
+                    eventSourceTicketId ? getEventFromTicketDraftKey(eventSourceTicketId) : undefined
+                  }
+                  editingEvent={currentEditingEvent}
+                  eventPreset={eventFormPreset}
+                  events={events}
+                  focusRequestId={eventFormFocusRequestId}
+                  initialFocus={eventSourceTicketId ? "title" : null}
+                  isSaving={isSavingEvent}
+                  useCloudImages={isCloudMode}
+                  venues={venues}
+                  onCreateCustomVenue={handleCreateCustomVenue}
+                  onCancelEditing={() => {
+                    if (eventFormSession?.mode === "edit") {
+                      clearDraft(getEventDraftKey(eventFormSession.editingEventId));
+                    } else {
+                      clearDraft(getEventDraftKey());
+                    }
+                    if (eventSourceTicketId) {
+                      clearDraft(getEventFromTicketDraftKey(eventSourceTicketId));
+                    }
+                    setEditingEvent(null);
+                    setEditingEventId(null);
+                    setEventFormPreset(null);
+                    setEventFormSession(null);
+                    setActiveView("events");
+                  }}
+                  onSave={handleSaveEvent}
+                />
+              </Suspense>
+            </div>
+          ) : null}
+        </div>
       </main>
+
+      <Toast message={notice} onDismiss={() => setNotice("")} />
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import { LayoutGrid, Sparkles, Ticket } from "lucide-react";
 import { useState } from "react";
+import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
 import type { EventRecord } from "../types/event";
 import type { CustomVenue } from "../types/venue";
@@ -35,6 +36,30 @@ export function EventList({
   const { t } = useTranslation();
   const [viewMode, setViewMode] = useState<"cards" | "wall">("cards");
 
+  const handleViewModeChange = (nextMode: "cards" | "wall") => {
+    if (nextMode === viewMode) {
+      return;
+    }
+
+    const prefersReducedMotion =
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const doc = document as Document & {
+      startViewTransition?: (callback: () => void) => unknown;
+    };
+
+    if (!prefersReducedMotion && typeof doc.startViewTransition === "function") {
+      doc.startViewTransition(() => {
+        flushSync(() => {
+          setViewMode(nextMode);
+        });
+      });
+      return;
+    }
+
+    setViewMode(nextMode);
+  };
+
   if (events.length === 0) {
     return (
       <section className="empty-state">
@@ -62,7 +87,8 @@ export function EventList({
           <button
             className={`event-view-toggle__button ${viewMode === "cards" ? "event-view-toggle__button--active" : ""}`}
             type="button"
-            onClick={() => setViewMode("cards")}
+            aria-pressed={viewMode === "cards"}
+            onClick={() => handleViewModeChange("cards")}
           >
             <LayoutGrid size={16} aria-hidden="true" />
             {t("events.detailedCards")}
@@ -70,7 +96,8 @@ export function EventList({
           <button
             className={`event-view-toggle__button ${viewMode === "wall" ? "event-view-toggle__button--active" : ""}`}
             type="button"
-            onClick={() => setViewMode("wall")}
+            aria-pressed={viewMode === "wall"}
+            onClick={() => handleViewModeChange("wall")}
           >
             <Ticket size={16} aria-hidden="true" />
             {t("events.ticketWall")}

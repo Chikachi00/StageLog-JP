@@ -95,8 +95,10 @@ export function TicketCard({
     ? `${event.weather.temperature.toFixed(1)}°C · ${t(weatherCodeToKey(event.weather.weatherCode))} ${event.weather.precipitation.toFixed(1)}mm · ${t("weather.wind")} ${event.weather.windSpeed.toFixed(1)}km/h`
     : "";
 
+  const transitionName = `ticket-${event.id.replace(/[^a-zA-Z0-9_-]/g, "")}`;
+
   return (
-    <article className="ticket-card">
+    <article className="ticket-card" style={{ viewTransitionName: transitionName }}>
       <div className="ticket-card__accent" aria-hidden="true" />
       <div className="ticket-card__main">
         <div className="ticket-card__topline">

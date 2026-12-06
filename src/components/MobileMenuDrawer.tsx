@@ -1,4 +1,4 @@
-import { BarChart3, Cloud, Map, Palette, Settings, X } from "lucide-react";
+import { Cloud, Globe, Palette, X } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import type { BackupImportMode, BackupImportResult, StageLogBackup } from "../types/backup";
@@ -61,15 +61,16 @@ export function MobileMenuDrawer({
   onImportLocalEvents,
   onImportLocalTickets,
   onImportBackup,
-  onNavigate,
 }: MobileMenuDrawerProps) {
   const { t } = useTranslation();
-  const panelRef = useRef<HTMLDivElement | null>(null);
+  const closeButtonRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
     if (!isOpen) {
       return undefined;
     }
+
+    closeButtonRef.current?.focus();
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
@@ -87,22 +88,38 @@ export function MobileMenuDrawer({
 
   return (
     <div className="mobile-drawer" role="presentation">
-      <button className="mobile-drawer__backdrop" type="button" aria-label={t("mobile.closeMenu")} onClick={onClose} />
-      <aside className="mobile-drawer__panel" ref={panelRef} role="dialog" aria-modal="true" aria-label={t("mobile.menu")}>
+      <button
+        className="mobile-drawer__backdrop"
+        type="button"
+        aria-label={t("mobile.closeMenu")}
+        onClick={onClose}
+      />
+      <aside
+        className="mobile-drawer__panel"
+        role="dialog"
+        aria-modal="true"
+        aria-label={t("nav.settings")}
+      >
         <div className="mobile-drawer__header">
           <div>
-            <span>{t("mobile.settings")}</span>
+            <span className="eyebrow">{t("nav.settings")}</span>
             <strong>StageLog JP</strong>
             <small>{t("app.subtitle", { count: totalEvents })}</small>
           </div>
-          <button className="icon-button" type="button" aria-label={t("mobile.closeMenu")} onClick={onClose}>
+          <button
+            ref={closeButtonRef}
+            className="icon-button"
+            type="button"
+            aria-label={t("mobile.closeMenu")}
+            onClick={onClose}
+          >
             <X size={17} aria-hidden="true" />
           </button>
         </div>
 
         <section className="mobile-drawer__section">
           <h2>
-            <Cloud size={16} aria-hidden="true" />
+            <Cloud size={15} aria-hidden="true" />
             {t("mobile.account")}
           </h2>
           <p>{mode === "cloud" ? t("auth.cloudModeDescription") : t("auth.localModeDescription")}</p>
@@ -119,7 +136,7 @@ export function MobileMenuDrawer({
 
         <section className="mobile-drawer__section">
           <h2>
-            <Palette size={16} aria-hidden="true" />
+            <Palette size={15} aria-hidden="true" />
             {t("mobile.appearance")}
           </h2>
           <ThemeSwitcher theme={theme} onThemeChange={onThemeChange} />
@@ -127,51 +144,24 @@ export function MobileMenuDrawer({
 
         <section className="mobile-drawer__section">
           <h2>
-            <Settings size={16} aria-hidden="true" />
+            <Globe size={15} aria-hidden="true" />
             {t("mobile.language")}
           </h2>
           <LanguageSwitcher />
         </section>
 
         <section className="mobile-drawer__section">
-          <h2>
-            <BarChart3 size={16} aria-hidden="true" />
-            {t("analytics.title")}
-          </h2>
-          <button
-            className="ghost-button"
-            type="button"
-            onClick={() => {
-              onNavigate("footprint");
-              onClose();
-            }}
-          >
-            <Map size={16} aria-hidden="true" />
-            {t("nav.footprint")}
-          </button>
-          <button
-            className="ghost-button"
-            type="button"
-            onClick={() => {
-              onNavigate("analytics");
-              onClose();
-            }}
-          >
-            <BarChart3 size={16} aria-hidden="true" />
-            {t("nav.analytics")}
-          </button>
+          <BackupPanel
+            customVenues={customVenues}
+            events={events}
+            mode={mode}
+            profile={profile}
+            settings={settings}
+            ticketApplications={ticketApplications}
+            userEmail={userEmail}
+            onImportBackup={onImportBackup}
+          />
         </section>
-
-        <BackupPanel
-          customVenues={customVenues}
-          events={events}
-          mode={mode}
-          profile={profile}
-          settings={settings}
-          ticketApplications={ticketApplications}
-          userEmail={userEmail}
-          onImportBackup={onImportBackup}
-        />
       </aside>
     </div>
   );

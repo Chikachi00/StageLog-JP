@@ -23,12 +23,14 @@ export function TicketWallCard({ event, onEdit }: TicketWallCardProps) {
     typeof event.weather?.temperature === "number" ? `${event.weather.temperature.toFixed(1)}\u00b0C` : "";
 
   const handleEdit = () => onEdit(event);
+  const transitionName = `ticket-${event.id.replace(/[^a-zA-Z0-9_-]/g, "")}`;
 
   return (
     <article
       aria-label={event.title}
       className={`ticket-wall-card ${isUpcoming ? "ticket-wall-card--upcoming" : "ticket-wall-card--completed"}`}
       role="button"
+      style={{ viewTransitionName: transitionName }}
       tabIndex={0}
       onClick={handleEdit}
       onKeyDown={(keyboardEvent) => {

@@ -24,11 +24,11 @@ const UserSettingsContext = createContext<UserSettingsContextValue | undefined>(
 
 const getLocalTheme = (): AppTheme => {
   if (typeof window === "undefined") {
-    return "sakura";
+    return "classic";
   }
 
   const savedTheme = window.localStorage.getItem(THEME_STORAGE_KEY);
-  return isAppTheme(savedTheme) ? savedTheme : "sakura";
+  return isAppTheme(savedTheme) ? savedTheme : "classic";
 };
 
 const getLocalLanguage = (): AppLanguage => {

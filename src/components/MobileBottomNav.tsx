@@ -1,15 +1,32 @@
-import { BarChart3, CalendarDays, Map, MapPinned, ReceiptText, Ticket } from "lucide-react";
+import { BarChart3, CalendarDays, MapPinned, ReceiptText, Ticket } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { AppView } from "./Header";
 
-const mobileNavItems: Array<{ view: AppView; labelKey: string; icon: LucideIcon }> = [
-  { view: "events", labelKey: "nav.events", icon: Ticket },
-  { view: "timeline", labelKey: "nav.timeline", icon: CalendarDays },
-  { view: "footprint", labelKey: "nav.footprint", icon: Map },
-  { view: "venues", labelKey: "nav.venues", icon: MapPinned },
-  { view: "statistics", labelKey: "nav.statistics", icon: BarChart3 },
-  { view: "tickets", labelKey: "nav.tickets", icon: ReceiptText },
+const mobileNavItems: Array<{
+  id: string;
+  targetView: AppView;
+  matchViews: AppView[];
+  labelKey: string;
+  icon: LucideIcon;
+}> = [
+  { id: "events", targetView: "events", matchViews: ["events"], labelKey: "nav.events", icon: Ticket },
+  { id: "timeline", targetView: "timeline", matchViews: ["timeline"], labelKey: "nav.timeline", icon: CalendarDays },
+  {
+    id: "explore",
+    targetView: "footprint",
+    matchViews: ["footprint", "venues"],
+    labelKey: "nav.explore",
+    icon: MapPinned,
+  },
+  { id: "tickets", targetView: "tickets", matchViews: ["tickets"], labelKey: "nav.tickets", icon: ReceiptText },
+  {
+    id: "insights",
+    targetView: "statistics",
+    matchViews: ["statistics", "analytics"],
+    labelKey: "nav.insights",
+    icon: BarChart3,
+  },
 ];
 
 interface MobileBottomNavProps {
@@ -24,15 +41,15 @@ export function MobileBottomNav({ activeView, onNavigate }: MobileBottomNavProps
     <nav className="mobile-bottom-nav" aria-label={t("mobile.bottomNavigation")}>
       {mobileNavItems.map((item) => {
         const Icon = item.icon;
-        const isActive = activeView === item.view;
+        const isActive = item.matchViews.includes(activeView);
 
         return (
           <button
             className={isActive ? "is-active" : undefined}
-            key={item.view}
+            key={item.id}
             type="button"
             aria-current={isActive ? "page" : undefined}
-            onClick={() => onNavigate(item.view)}
+            onClick={() => onNavigate(item.targetView)}
           >
             <Icon size={18} aria-hidden="true" />
             <span>{t(item.labelKey)}</span>

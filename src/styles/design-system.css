@@ -1,0 +1,921 @@
+/* ==========================================================================
+   StageLog JP — Refined Design System (taste-design + frontend-ui-engineering)
+   Curated Japanese Live Archive: clean paper/charcoal surfaces, single
+   calibrated accent per theme, Plus Jakarta Sans + Noto Sans JP + JetBrains Mono.
+   ========================================================================== */
+
+:root {
+  --font-display: "Plus Jakarta Sans", "Noto Sans JP", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", ui-sans-serif, system-ui, sans-serif;
+  --font-body: "Noto Sans JP", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 20px;
+  --radius-pill: 999px;
+
+  --ease-out-expo: cubic-bezier(0.32, 0.72, 0, 1);
+
+  /* Default (Classic) tokens */
+  --canvas: #f7f6f2;
+  --surface: #ffffff;
+  --surface-elevated: #ffffff;
+  --surface-subtle: #f1efe9;
+  --ink: #1c1917;
+  --muted: #57534e;
+  --line: #e4e1d8;
+  --line-strong: #d3cec2;
+  --paper: #ffffff;
+  --soft: #f1efe9;
+  --accent: #c84b31;
+  --accent-hover: #b33f27;
+  --accent-ink: #ffffff;
+  --accent-2: #c84b31;
+  --accent-3: #b08968;
+  --accent-soft: rgba(200, 75, 49, 0.1);
+  --stamp-bg: rgba(200, 75, 49, 0.09);
+  --surface-paper: rgba(255, 255, 255, 0.94);
+  --surface-ticket: #ffffff;
+  --ticket-perforation: rgba(120, 113, 108, 0.34);
+  --shadow-sm: 0 1px 2px rgba(28, 25, 23, 0.04);
+  --shadow-md: 0 6px 20px rgba(28, 25, 23, 0.06);
+  --shadow-lg: 0 18px 44px rgba(28, 25, 23, 0.12);
+  --shadow: var(--shadow-md);
+
+  font-family: var(--font-body);
+  color: var(--ink);
+  background: var(--canvas);
+}
+
+body {
+  background: var(--canvas);
+  color: var(--ink);
+  font-family: var(--font-body);
+  line-height: 1.55;
+}
+
+h1,
+h2,
+h3,
+h4,
+.brand-mark {
+  font-family: var(--font-display);
+  letter-spacing: -0.02em;
+}
+
+.tabular-nums {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* --------------------------------------------------------------------------
+   Calibrated 4-Theme Token System (Single restrained accent, no neon glow)
+   -------------------------------------------------------------------------- */
+
+.app-shell {
+  min-height: 100dvh;
+  background: var(--canvas);
+  color: var(--ink);
+}
+
+.app-shell[data-theme="classic"] {
+  --canvas: #f7f6f2;
+  --surface: #ffffff;
+  --surface-elevated: #ffffff;
+  --surface-subtle: #f1efe9;
+  --ink: #1c1917;
+  --muted: #57534e;
+  --line: #e4e1d8;
+  --line-strong: #d3cec2;
+  --paper: #ffffff;
+  --soft: #f1efe9;
+  --accent: #c84b31;
+  --accent-hover: #b33f27;
+  --accent-ink: #ffffff;
+  --accent-2: #c84b31;
+  --accent-3: #a47551;
+  --accent-soft: rgba(200, 75, 49, 0.1);
+  --stamp-bg: rgba(200, 75, 49, 0.09);
+  --surface-paper: rgba(255, 255, 255, 0.94);
+  --surface-ticket: #ffffff;
+  --ticket-perforation: rgba(120, 113, 108, 0.34);
+  background: var(--canvas);
+}
+
+.app-shell[data-theme="sakura"] {
+  --canvas: #fdf7f8;
+  --surface: #ffffff;
+  --surface-elevated: #ffffff;
+  --surface-subtle: #f8edf0;
+  --ink: #2b1f27;
+  --muted: #6e5866;
+  --line: #ecdbe2;
+  --line-strong: #dec5d0;
+  --paper: #ffffff;
+  --soft: #f8edf0;
+  --accent: #d94a76;
+  --accent-hover: #c23c66;
+  --accent-ink: #ffffff;
+  --accent-2: #d94a76;
+  --accent-3: #c77d96;
+  --accent-soft: rgba(217, 74, 118, 0.11);
+  --stamp-bg: rgba(217, 74, 118, 0.1);
+  --surface-paper: rgba(255, 255, 255, 0.94);
+  --surface-ticket: #ffffff;
+  --ticket-perforation: rgba(164, 102, 127, 0.32);
+  background: var(--canvas);
+}
+
+.app-shell[data-theme="ocean"] {
+  --canvas: #f4f8fa;
+  --surface: #ffffff;
+  --surface-elevated: #ffffff;
+  --surface-subtle: #eaf2f6;
+  --ink: #132634;
+  --muted: #4c6678;
+  --line: #d4e3ec;
+  --line-strong: #bfd4e0;
+  --paper: #ffffff;
+  --soft: #eaf2f6;
+  --accent: #0f768e;
+  --accent-hover: #0b6175;
+  --accent-ink: #ffffff;
+  --accent-2: #0f768e;
+  --accent-3: #3b82a6;
+  --accent-soft: rgba(15, 118, 142, 0.11);
+  --stamp-bg: rgba(15, 118, 142, 0.1);
+  --surface-paper: rgba(255, 255, 255, 0.94);
+  --surface-ticket: #ffffff;
+  --ticket-perforation: rgba(15, 118, 142, 0.28);
+  background: var(--canvas);
+}
+
+.app-shell[data-theme="night"] {
+  --canvas: #0e1117;
+  --surface: #161b26;
+  --surface-elevated: #1c2332;
+  --surface-subtle: #1b2230;
+  --ink: #edf1f7;
+  --muted: #9aa5b8;
+  --line: #273144;
+  --line-strong: #37445d;
+  --paper: #161b26;
+  --soft: #1b2230;
+  --accent: #7c9bff;
+  --accent-hover: #93adff;
+  --accent-ink: #0d1322;
+  --accent-2: #7c9bff;
+  --accent-3: #5ec2b7;
+  --accent-soft: rgba(124, 155, 255, 0.15);
+  --stamp-bg: rgba(124, 155, 255, 0.14);
+  --surface-paper: rgba(22, 27, 38, 0.94);
+  --surface-ticket: #161b26;
+  --ticket-perforation: rgba(154, 165, 184, 0.28);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.28);
+  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.34);
+  --shadow-lg: 0 20px 50px rgba(0, 0, 0, 0.5);
+  background: var(--canvas);
+  color: var(--ink);
+}
+
+.theme-dot--classic {
+  background: #c84b31;
+}
+
+.theme-dot--sakura {
+  background: #d94a76;
+}
+
+.theme-dot--ocean {
+  background: #0f768e;
+}
+
+.theme-dot--night {
+  background: #7c9bff;
+}
+
+/* --------------------------------------------------------------------------
+   Header & Navigation (5 clean tabs + sliding pill + CTA + Settings pill)
+   -------------------------------------------------------------------------- */
+
+.site-header {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: 64px;
+  padding: 0.65rem clamp(1rem, 3.2vw, 2.5rem);
+  border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--canvas) 86%, transparent);
+  backdrop-filter: blur(16px);
+  box-shadow: none;
+}
+
+.app-shell[data-theme="night"] .site-header {
+  background: rgba(14, 17, 23, 0.86);
+  border-bottom-color: var(--line);
+}
+
+.site-header__brand-button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.site-header__brand-button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+  border-radius: var(--radius-sm);
+}
+
+.brand-mark {
+  display: grid;
+  width: 2.25rem;
+  height: 2.25rem;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: var(--radius-sm);
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 0.88rem;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  box-shadow: none;
+}
+
+.site-header__brand-copy h1 {
+  font-size: 0.98rem;
+  font-weight: 800;
+  line-height: 1.15;
+}
+
+.site-header__brand-copy p {
+  font-size: 0.76rem;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.site-nav {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 0.15rem;
+  padding: 0.25rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+}
+
+.site-nav__indicator {
+  position: absolute;
+  top: 0.25rem;
+  bottom: 0.25rem;
+  left: 0;
+  border-radius: var(--radius-pill);
+  background: var(--accent-soft);
+  pointer-events: none;
+  transition:
+    transform 240ms var(--ease-out-expo),
+    width 240ms var(--ease-out-expo);
+  will-change: transform, width;
+}
+
+.site-nav button {
+  position: relative;
+  z-index: 1;
+  min-height: 2.15rem;
+  padding: 0.4rem 0.85rem;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.86rem;
+  font-weight: 600;
+  white-space: nowrap;
+  box-shadow: none;
+  transition: color 180ms ease;
+}
+
+.site-nav button:hover {
+  transform: none;
+  box-shadow: none;
+  color: var(--ink);
+}
+
+.site-nav button.is-active {
+  background: transparent;
+  color: var(--accent);
+  font-weight: 700;
+  box-shadow: none;
+}
+
+.header-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-shrink: 0;
+}
+
+.header-add-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 2.35rem;
+  padding: 0.45rem 0.95rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 0.86rem;
+  font-weight: 700;
+  white-space: nowrap;
+  transition:
+    background 160ms ease,
+    transform 120ms ease;
+}
+
+.header-add-cta:hover {
+  background: var(--accent-hover);
+}
+
+.header-add-cta:active {
+  transform: translateY(1px);
+}
+
+.header-settings-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 2.35rem;
+  padding: 0.4rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 0.82rem;
+  font-weight: 600;
+  white-space: nowrap;
+  transition:
+    border-color 160ms ease,
+    background 160ms ease;
+}
+
+.header-settings-pill:hover {
+  border-color: var(--line-strong);
+  background: var(--surface-subtle);
+}
+
+.header-settings-pill.has-error {
+  border-color: #d94646;
+  color: #d94646;
+}
+
+.header-settings-pill__icon {
+  color: var(--muted);
+}
+
+.sync-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.sync-status-dot--cloud {
+  background: #16a34a;
+}
+
+.sync-status-dot--local {
+  background: var(--muted);
+}
+
+.sync-status-dot--syncing {
+  background: var(--accent);
+  animation: pulse-dot 1.2s ease-in-out infinite;
+}
+
+.sync-status-dot--error {
+  background: #dc2626;
+}
+
+/* Buttons — flat, crisp, tactile */
+.primary-button {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border: 1px solid transparent;
+  box-shadow: none;
+}
+
+.primary-button:hover {
+  background: var(--accent-hover);
+  transform: none;
+  box-shadow: var(--shadow-sm);
+}
+
+.primary-button:active,
+.ghost-button:active,
+.icon-button:active {
+  transform: translateY(1px);
+}
+
+.ghost-button,
+.icon-button {
+  background: var(--surface);
+  border-color: var(--line);
+  color: var(--ink);
+  box-shadow: none;
+}
+
+.ghost-button:hover,
+.icon-button:hover {
+  background: var(--surface-subtle);
+  border-color: var(--line-strong);
+  transform: none;
+  box-shadow: none;
+}
+
+/* --------------------------------------------------------------------------
+   Main Container & Compact Asymmetric Archive Hero (Events view only)
+   -------------------------------------------------------------------------- */
+
+.app-main {
+  width: min(1240px, 100%);
+  margin: 0 auto;
+  padding: 1.5rem clamp(1rem, 3.2vw, 2.25rem) 4rem;
+}
+
+.sync-error-banner {
+  margin-bottom: 1rem;
+  padding: 0.7rem 1rem;
+  border: 1px solid rgba(220, 38, 38, 0.35);
+  border-radius: var(--radius-md);
+  background: rgba(220, 38, 38, 0.08);
+  color: #dc2626;
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.hero-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 1.5rem;
+  margin-bottom: 1.25rem;
+  padding: 1.35rem 1.5rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.hero-panel__copy h2 {
+  margin-top: 0.3rem;
+  font-size: clamp(1.3rem, 2.2vw, 1.75rem);
+  font-weight: 800;
+  line-height: 1.2;
+  color: var(--ink);
+}
+
+.hero-panel__description {
+  margin-top: 0.45rem;
+  max-width: 58ch;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+.hero-panel__aside {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.9rem;
+}
+
+.hero-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.65rem;
+  width: 100%;
+  margin: 0;
+}
+
+.hero-metrics__item {
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-subtle);
+}
+
+.hero-metrics__item dt {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.hero-metrics__item dd {
+  margin: 0.15rem 0 0;
+  font-size: 1.3rem;
+  font-weight: 700;
+  line-height: 1.15;
+  color: var(--ink);
+}
+
+.share-poster-cta {
+  padding: 0.5rem 1rem;
+  font-size: 0.86rem;
+}
+
+/* --------------------------------------------------------------------------
+   Sub-View Segmented Tabs (Footprint/Venues & Statistics/Analytics)
+   -------------------------------------------------------------------------- */
+
+.subview-tabs {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  margin-bottom: 1.25rem;
+  padding: 0.25rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+}
+
+.subview-tabs__indicator {
+  position: absolute;
+  top: 0.25rem;
+  bottom: 0.25rem;
+  left: 0;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  pointer-events: none;
+  transition:
+    transform 240ms var(--ease-out-expo),
+    width 240ms var(--ease-out-expo);
+  will-change: transform, width;
+}
+
+.subview-tabs__button {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 2.2rem;
+  padding: 0.4rem 1rem;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.88rem;
+  font-weight: 600;
+  transition: color 180ms ease;
+}
+
+.subview-tabs__button:hover {
+  color: var(--ink);
+}
+
+.subview-tabs__button.is-active {
+  color: var(--accent-ink);
+  font-weight: 700;
+}
+
+/* --------------------------------------------------------------------------
+   Refined Ticket Cards, Ticket Wall & Filter Bar
+   -------------------------------------------------------------------------- */
+
+.filter-bar {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.ticket-card {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  transition:
+    transform 180ms var(--ease-out-expo),
+    border-color 180ms ease,
+    box-shadow 180ms ease;
+}
+
+.ticket-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--line-strong);
+  box-shadow: var(--shadow-md);
+}
+
+.ticket-card__accent {
+  background: var(--accent);
+}
+
+.ticket-card__topline > span:last-child {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.8rem;
+}
+
+.ticket-card__category {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+.ticket-wall-card {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  transition:
+    transform 180ms var(--ease-out-expo),
+    border-color 180ms ease,
+    box-shadow 180ms ease;
+}
+
+.ticket-wall-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--accent);
+  box-shadow: var(--shadow-md);
+}
+
+.ticket-wall-card__date,
+.ticket-wall-card__code,
+.ticket-wall-card__badges span {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* --------------------------------------------------------------------------
+   Settings & Sync Drawer (Desktop + Mobile unified)
+   -------------------------------------------------------------------------- */
+
+.mobile-drawer {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.mobile-drawer__backdrop {
+  position: fixed;
+  inset: 0;
+  border: 0;
+  background: rgba(14, 17, 23, 0.45);
+  backdrop-filter: blur(4px);
+  cursor: pointer;
+}
+
+.mobile-drawer__panel {
+  position: relative;
+  z-index: 1;
+  width: min(400px, 92vw);
+  height: 100dvh;
+  overflow-y: auto;
+  padding: 1.25rem;
+  border-left: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow-lg);
+}
+
+.mobile-drawer__section {
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--line);
+}
+
+.mobile-drawer__section h2 {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin: 0 0 0.5rem;
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.mobile-drawer__section p {
+  margin: 0 0 0.7rem;
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+/* --------------------------------------------------------------------------
+   Floating Toast Notification
+   -------------------------------------------------------------------------- */
+
+.toast-banner {
+  position: fixed;
+  right: 1.25rem;
+  bottom: 1.25rem;
+  z-index: 70;
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  max-width: min(420px, calc(100vw - 2rem));
+  padding: 0.75rem 0.9rem;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface-elevated);
+  color: var(--ink);
+  box-shadow: var(--shadow-lg);
+}
+
+.toast-banner--info .toast-banner__icon {
+  color: var(--accent);
+}
+
+.toast-banner--error {
+  border-color: rgba(220, 38, 38, 0.45);
+}
+
+.toast-banner--error .toast-banner__icon {
+  color: #dc2626;
+}
+
+.toast-banner__icon {
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+.toast-banner__text {
+  margin: 0;
+  font-size: 0.88rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.toast-banner__close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  margin-left: auto;
+  flex-shrink: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--muted);
+}
+
+.toast-banner__close:hover {
+  background: var(--surface-subtle);
+  color: var(--ink);
+}
+
+/* --------------------------------------------------------------------------
+   Skeleton Loaders
+   -------------------------------------------------------------------------- */
+
+.skeleton-section {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.skeleton-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 1rem;
+}
+
+.skeleton-card,
+.skeleton-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  padding: 1.25rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+
+.skeleton-card__meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.skeleton-card__details {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+  margin-top: 0.35rem;
+}
+
+.skeleton-bar,
+.skeleton-block {
+  border-radius: var(--radius-sm);
+  background: linear-gradient(
+    90deg,
+    var(--surface-subtle) 25%,
+    color-mix(in srgb, var(--line) 65%, var(--surface-subtle)) 50%,
+    var(--surface-subtle) 75%
+  );
+  background-size: 200% 100%;
+  animation: skeleton-shimmer 1.4s ease-in-out infinite;
+}
+
+.skeleton-bar {
+  height: 14px;
+}
+
+.skeleton-bar--pill {
+  width: 78px;
+  height: 22px;
+  border-radius: var(--radius-pill);
+}
+
+.skeleton-bar--title {
+  width: 68%;
+  height: 22px;
+}
+
+.skeleton-bar--wide {
+  width: 100%;
+}
+
+.skeleton-bar--medium {
+  width: 55%;
+}
+
+.skeleton-bar--short {
+  width: 34%;
+}
+
+.skeleton-block--map {
+  width: 100%;
+  height: 440px;
+  border-radius: var(--radius-lg);
+}
+
+/* --------------------------------------------------------------------------
+   Responsive Refinements
+   -------------------------------------------------------------------------- */
+
+@media (max-width: 1080px) {
+  .site-header__brand-copy p,
+  .header-settings-pill__label {
+    display: none;
+  }
+
+  .site-nav button {
+    padding: 0.4rem 0.65rem;
+    font-size: 0.82rem;
+  }
+}
+
+@media (max-width: 860px) {
+  .hero-panel {
+    grid-template-columns: 1fr;
+    gap: 1rem;
+  }
+
+  .hero-panel__aside {
+    align-items: stretch;
+  }
+}
+
+@media (max-width: 767px) {
+  .app-main {
+    padding-top: 1rem;
+    padding-bottom: 5.5rem;
+  }
+
+  .toast-banner {
+    left: 1rem;
+    right: 1rem;
+    bottom: 5.25rem;
+    max-width: none;
+  }
+
+  .mobile-bottom-nav {
+    border-top: 1px solid var(--line);
+    background: color-mix(in srgb, var(--surface) 94%, transparent);
+    backdrop-filter: blur(16px);
+  }
+
+  .mobile-bottom-nav button {
+    min-height: 48px;
+  }
+
+  .mobile-bottom-nav button.is-active {
+    color: var(--accent);
+  }
+}

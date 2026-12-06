@@ -1,5 +1,5 @@
 import { Copy, Download, FileImage, X } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { EventRecord } from "../types/event";
 import type { AppTheme } from "../types/theme";
@@ -58,6 +58,8 @@ export function SharePosterModal({ events, isOpen, theme, ticketApplications, on
   const [feedback, setFeedback] = useState("");
   const [exportError, setExportError] = useState("");
   const [isExportingPng, setIsExportingPng] = useState(false);
+  const closeButtonRef = useRef<HTMLButtonElement | null>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     if (!isOpen) {
@@ -91,6 +93,9 @@ export function SharePosterModal({ events, isOpen, theme, ticketApplications, on
       return;
     }
 
+    previousFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    closeButtonRef.current?.focus();
+
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         onClose();
@@ -98,7 +103,10 @@ export function SharePosterModal({ events, isOpen, theme, ticketApplications, on
     };
 
     document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("keydown", handleKeyDown);
+      previousFocusRef.current?.focus();
+    };
   }, [isOpen, onClose]);
 
   const posterText: SharePosterText = useMemo(
@@ -256,7 +264,13 @@ export function SharePosterModal({ events, isOpen, theme, ticketApplications, on
             <h2 id="share-poster-title">{t("sharePoster.title")}</h2>
             <p>{t("sharePoster.description")}</p>
           </div>
-          <button className="icon-button share-poster-modal__close" type="button" aria-label={t("common.close")} onClick={onClose}>
+          <button
+            ref={closeButtonRef}
+            className="icon-button share-poster-modal__close"
+            type="button"
+            aria-label={t("common.close")}
+            onClick={onClose}
+          >
             <X size={18} aria-hidden="true" />
           </button>
         </header>

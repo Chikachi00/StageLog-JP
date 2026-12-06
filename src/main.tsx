@@ -5,6 +5,8 @@ import { AuthProvider } from "./context/AuthContext";
 import { UserSettingsProvider } from "./context/UserSettingsContext";
 import "./i18n";
 import "./index.css";
+import "./styles/design-system.css";
+import "./styles/motion.css";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

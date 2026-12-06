@@ -1,0 +1,196 @@
+/* ==========================================================================
+   StageLog JP — Continuity Motion & Keyframes (ui-continuity-animation)
+   GPU-only properties (transform / opacity), interruptible, reduced-motion safe.
+   ========================================================================== */
+
+@keyframes view-enter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes card-stagger-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes backdrop-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes drawer-slide-in {
+  from {
+    opacity: 0.6;
+    transform: translate3d(28px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes modal-expand-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes toast-slide-up {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes skeleton-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+@keyframes pulse-dot {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(0.85);
+  }
+}
+
+/* P1: View stage entrance */
+.view-stage {
+  animation: view-enter 220ms cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+
+/* P3: Settings / Mobile Drawer entrance */
+.mobile-drawer__backdrop {
+  animation: backdrop-fade-in 180ms ease-out both;
+}
+
+.mobile-drawer__panel {
+  animation: drawer-slide-in 240ms cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+
+/* P4: Share Poster Modal expansion */
+.share-poster-modal__backdrop {
+  animation: backdrop-fade-in 180ms ease-out both;
+}
+
+.share-poster-modal__panel {
+  animation: modal-expand-in 260ms cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+
+/* Toast entrance */
+.toast-banner {
+  animation: toast-slide-up 220ms cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+
+/* P5: First 8 ticket cards staggered waterfall reveal */
+.ticket-grid > .ticket-card:nth-child(-n + 8),
+.ticket-wall > .ticket-wall-card:nth-child(-n + 8) {
+  animation: card-stagger-in 240ms cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+
+.ticket-grid > .ticket-card:nth-child(2),
+.ticket-wall > .ticket-wall-card:nth-child(2) {
+  animation-delay: 25ms;
+}
+.ticket-grid > .ticket-card:nth-child(3),
+.ticket-wall > .ticket-wall-card:nth-child(3) {
+  animation-delay: 50ms;
+}
+.ticket-grid > .ticket-card:nth-child(4),
+.ticket-wall > .ticket-wall-card:nth-child(4) {
+  animation-delay: 75ms;
+}
+.ticket-grid > .ticket-card:nth-child(5),
+.ticket-wall > .ticket-wall-card:nth-child(5) {
+  animation-delay: 100ms;
+}
+.ticket-grid > .ticket-card:nth-child(6),
+.ticket-wall > .ticket-wall-card:nth-child(6) {
+  animation-delay: 125ms;
+}
+.ticket-grid > .ticket-card:nth-child(7),
+.ticket-wall > .ticket-wall-card:nth-child(7) {
+  animation-delay: 150ms;
+}
+.ticket-grid > .ticket-card:nth-child(8),
+.ticket-wall > .ticket-wall-card:nth-child(8) {
+  animation-delay: 175ms;
+}
+
+/* P2: View Transitions API smooth morphing for Cards <-> Ticket Wall */
+::view-transition-group(*) {
+  animation-duration: 300ms;
+  animation-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 180ms;
+}
+
+/* Accessibility: Reduced Motion */
+@media (prefers-reduced-motion: reduce) {
+  .view-stage,
+  .mobile-drawer__panel,
+  .share-poster-modal__panel,
+  .toast-banner,
+  .ticket-grid > .ticket-card,
+  .ticket-wall > .ticket-wall-card {
+    animation-name: backdrop-fade-in;
+    animation-duration: 150ms;
+    animation-delay: 0ms !important;
+  }
+
+  .site-nav__indicator,
+  .subview-tabs__indicator,
+  .ticket-card,
+  .ticket-wall-card {
+    transition-duration: 120ms;
+  }
+
+  .skeleton-bar,
+  .skeleton-block,
+  .sync-status-dot--syncing {
+    animation: none;
+  }
+
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation-duration: 120ms !important;
+  }
+}
