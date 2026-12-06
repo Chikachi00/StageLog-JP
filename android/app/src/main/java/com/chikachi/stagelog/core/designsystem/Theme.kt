@@ -1,14 +1,19 @@
 package com.chikachi.stagelog.core.designsystem
 
+import android.os.Build
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -121,43 +126,71 @@ private val StageLogTypography = Typography(
 @Composable
 fun StageLogTheme(
     mode: StageLogThemeMode = StageLogThemeMode.CLASSIC,
+    dynamicColor: Boolean = false,
     content: @Composable () -> Unit,
 ) {
-    val extended = when (mode) {
-        StageLogThemeMode.CLASSIC -> ClassicColors
-        StageLogThemeMode.SAKURA -> SakuraColors
-        StageLogThemeMode.OCEAN -> OceanColors
-        StageLogThemeMode.NIGHT -> NightColors
-    }
+    val context = LocalContext.current
+    val systemDark = isSystemInDarkTheme()
 
-    val colorScheme = if (extended.isDark) {
-        darkColorScheme(
-            primary = extended.accent,
-            onPrimary = extended.accentInk,
-            secondaryContainer = extended.accentSoft,
-            onSecondaryContainer = extended.accent,
-            background = extended.canvas,
-            onBackground = extended.ink,
-            surface = extended.surface,
-            onSurface = extended.ink,
-            surfaceVariant = extended.surfaceSubtle,
-            onSurfaceVariant = extended.muted,
-            outline = extended.line,
+    val (colorScheme, extended) = if (dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        val dynamicScheme = if (systemDark) {
+            dynamicDarkColorScheme(context)
+        } else {
+            dynamicLightColorScheme(context)
+        }
+        val mapped = StageLogExtendedColors(
+            canvas = dynamicScheme.background,
+            surface = dynamicScheme.surfaceContainerLow,
+            surfaceSubtle = dynamicScheme.surfaceContainerHigh,
+            ink = dynamicScheme.onSurface,
+            muted = dynamicScheme.onSurfaceVariant,
+            line = dynamicScheme.outlineVariant,
+            accent = dynamicScheme.primary,
+            accentSoft = dynamicScheme.primaryContainer,
+            accentInk = dynamicScheme.onPrimary,
+            isDark = systemDark,
         )
+        dynamicScheme.copy(
+            secondaryContainer = mapped.accentSoft,
+            onSecondaryContainer = dynamicScheme.onPrimaryContainer,
+        ) to mapped
     } else {
-        lightColorScheme(
-            primary = extended.accent,
-            onPrimary = extended.accentInk,
-            secondaryContainer = extended.accentSoft,
-            onSecondaryContainer = extended.accent,
-            background = extended.canvas,
-            onBackground = extended.ink,
-            surface = extended.surface,
-            onSurface = extended.ink,
-            surfaceVariant = extended.surfaceSubtle,
-            onSurfaceVariant = extended.muted,
-            outline = extended.line,
-        )
+        val preset = when (mode) {
+            StageLogThemeMode.CLASSIC -> ClassicColors
+            StageLogThemeMode.SAKURA -> SakuraColors
+            StageLogThemeMode.OCEAN -> OceanColors
+            StageLogThemeMode.NIGHT -> NightColors
+        }
+        val scheme = if (preset.isDark) {
+            darkColorScheme(
+                primary = preset.accent,
+                onPrimary = preset.accentInk,
+                secondaryContainer = preset.accentSoft,
+                onSecondaryContainer = preset.accent,
+                background = preset.canvas,
+                onBackground = preset.ink,
+                surface = preset.surface,
+                onSurface = preset.ink,
+                surfaceVariant = preset.surfaceSubtle,
+                onSurfaceVariant = preset.muted,
+                outline = preset.line,
+            )
+        } else {
+            lightColorScheme(
+                primary = preset.accent,
+                onPrimary = preset.accentInk,
+                secondaryContainer = preset.accentSoft,
+                onSecondaryContainer = preset.accent,
+                background = preset.canvas,
+                onBackground = preset.ink,
+                surface = preset.surface,
+                onSurface = preset.ink,
+                surfaceVariant = preset.surfaceSubtle,
+                onSurfaceVariant = preset.muted,
+                outline = preset.line,
+            )
+        }
+        scheme to preset
     }
 
     CompositionLocalProvider(LocalStageLogColors provides extended) {

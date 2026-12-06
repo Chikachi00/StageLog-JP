@@ -18,6 +18,7 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 data class SettingsUiState(
+    val dynamicColorEnabled: Boolean = true,
     val themeMode: StageLogThemeMode = StageLogThemeMode.CLASSIC,
     val languageCode: String = "zh",
     val authState: AuthUserState = AuthUserState(isConfigured = false),
@@ -36,13 +37,17 @@ class SettingsViewModel @Inject constructor(
     private val message = MutableStateFlow<String?>(null)
 
     val uiState: StateFlow<SettingsUiState> = combine(
-        preferencesStore.themeMode,
-        preferencesStore.languageCode,
+        combine(
+            preferencesStore.dynamicColorEnabled,
+            preferencesStore.themeMode,
+            preferencesStore.languageCode,
+        ) { dynamicColor, theme, lang -> Triple(dynamicColor, theme, lang) },
         supabaseService.authState,
         isBusy,
         message,
-    ) { theme, lang, auth, busy, msg ->
+    ) { (dynamicColor, theme, lang), auth, busy, msg ->
         SettingsUiState(
+            dynamicColorEnabled = dynamicColor,
             themeMode = theme,
             languageCode = lang,
             authState = auth,
@@ -54,6 +59,12 @@ class SettingsViewModel @Inject constructor(
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = SettingsUiState(),
     )
+
+    fun setDynamicColorEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesStore.setDynamicColorEnabled(enabled)
+        }
+    }
 
     fun setThemeMode(mode: StageLogThemeMode) {
         viewModelScope.launch {

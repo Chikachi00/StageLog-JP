@@ -1,6 +1,7 @@
 package com.chikachi.stagelog.core.data
 
 import android.content.Context
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -18,11 +19,16 @@ class PreferencesStore @Inject constructor(
     @ApplicationContext private val context: Context,
 ) {
     private val themeKey = stringPreferencesKey("theme_mode")
+    private val dynamicColorKey = booleanPreferencesKey("dynamic_color_enabled")
     private val languageKey = stringPreferencesKey("language_code")
 
     val themeMode: Flow<StageLogThemeMode> = context.settingsDataStore.data.map { prefs ->
         val raw = prefs[themeKey]
         StageLogThemeMode.entries.firstOrNull { it.id == raw } ?: StageLogThemeMode.CLASSIC
+    }
+
+    val dynamicColorEnabled: Flow<Boolean> = context.settingsDataStore.data.map { prefs ->
+        prefs[dynamicColorKey] ?: true
     }
 
     val languageCode: Flow<String> = context.settingsDataStore.data.map { prefs ->
@@ -31,6 +37,10 @@ class PreferencesStore @Inject constructor(
 
     suspend fun setThemeMode(mode: StageLogThemeMode) {
         context.settingsDataStore.edit { it[themeKey] = mode.id }
+    }
+
+    suspend fun setDynamicColorEnabled(enabled: Boolean) {
+        context.settingsDataStore.edit { it[dynamicColorKey] = enabled }
     }
 
     suspend fun setLanguageCode(code: String) {

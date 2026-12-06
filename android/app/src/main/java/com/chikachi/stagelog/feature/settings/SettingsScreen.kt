@@ -20,10 +20,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -32,6 +34,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -46,6 +49,7 @@ import com.chikachi.stagelog.core.network.AuthUserState
 @Composable
 fun SettingsScreen(
     state: SettingsUiState,
+    onToggleDynamicColor: (Boolean) -> Unit = {},
     onSelectTheme: (StageLogThemeMode) -> Unit,
     onSelectLanguage: (String) -> Unit,
     onSignIn: (String, String) -> Unit,
@@ -169,7 +173,7 @@ fun SettingsScreen(
             }
         }
 
-        // 4-Theme Selector Card
+        // Appearance: Dynamic Color + Manual Color Scheme Card
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
@@ -178,31 +182,83 @@ fun SettingsScreen(
         ) {
             Column(
                 modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text(
-                    text = "外观主题",
+                    text = "外观与动态配色",
                     style = MaterialTheme.typography.labelMedium,
                     color = colors.accent,
                 )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text(
+                            text = "动态颜色（Material You）",
+                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = colors.ink,
+                        )
+                        Text(
+                            text = "默认自动适配系统壁纸与深浅色（Android 12+）",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.muted,
+                        )
+                    }
+                    Switch(
+                        checked = state.dynamicColorEnabled,
+                        onCheckedChange = onToggleDynamicColor,
+                    )
+                }
+
+                HorizontalDivider(color = colors.line)
+
+                val manualEnabled = !state.dynamicColorEnabled
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "手动配色方案",
+                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = if (manualEnabled) colors.ink else colors.muted,
+                    )
+                    Text(
+                        text = if (manualEnabled) "已启用" else "关闭动态颜色后可选",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (manualEnabled) colors.accent else colors.muted,
+                    )
+                }
+
                 val themeEntries = listOf(
                     Triple(StageLogThemeMode.CLASSIC, "Classic 暖米纸", Color(0xFFC84B31)),
                     Triple(StageLogThemeMode.SAKURA, "Sakura 樱绯红", Color(0xFFD94A76)),
                     Triple(StageLogThemeMode.OCEAN, "Ocean 碧海青", Color(0xFF0F768E)),
                     Triple(StageLogThemeMode.NIGHT, "Night 黑胶暗色", Color(0xFFE8A84C)),
                 )
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    modifier = Modifier.alpha(if (manualEnabled) 1f else 0.42f),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     themeEntries.chunked(2).forEach { row ->
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             row.forEach { (mode, label, dotColor) ->
-                                val selected = state.themeMode == mode
+                                val selected = manualEnabled && state.themeMode == mode
                                 Surface(
                                     modifier = Modifier
                                         .weight(1f)
-                                        .clickable { onSelectTheme(mode) },
+                                        .clickable(enabled = manualEnabled) { onSelectTheme(mode) },
                                     shape = RoundedCornerShape(12.dp),
                                     color = if (selected) colors.accentSoft else colors.surfaceSubtle,
                                     border = BorderStroke(
@@ -271,13 +327,40 @@ fun SettingsScreen(
     }
 }
 
-@Preview(showBackground = true, widthDp = 412, heightDp = 915, name = "Settings Sakura")
+@Preview(showBackground = true, widthDp = 412, heightDp = 915, name = "Settings Dynamic On")
+@Composable
+fun SettingsDynamicOnPreview() {
+    StageLogTheme(mode = StageLogThemeMode.CLASSIC) {
+        Surface(color = LocalStageLogColors.current.canvas) {
+            SettingsScreen(
+                state = SettingsUiState(
+                    dynamicColorEnabled = true,
+                    themeMode = StageLogThemeMode.CLASSIC,
+                    authState = AuthUserState(
+                        isConfigured = true,
+                        isSignedIn = true,
+                        email = "chikachi@stagelog.jp",
+                    ),
+                ),
+                onToggleDynamicColor = {},
+                onSelectTheme = {},
+                onSelectLanguage = {},
+                onSignIn = { _, _ -> },
+                onSyncNow = {},
+                onSignOut = {},
+            )
+        }
+    }
+}
+
+@Preview(showBackground = true, widthDp = 412, heightDp = 915, name = "Settings Manual Sakura")
 @Composable
 fun SettingsScreenPreview() {
     StageLogTheme(mode = StageLogThemeMode.SAKURA) {
         Surface(color = LocalStageLogColors.current.canvas) {
             SettingsScreen(
                 state = SettingsUiState(
+                    dynamicColorEnabled = false,
                     themeMode = StageLogThemeMode.SAKURA,
                     authState = AuthUserState(
                         isConfigured = true,
@@ -285,6 +368,7 @@ fun SettingsScreenPreview() {
                         email = "chikachi@stagelog.jp",
                     ),
                 ),
+                onToggleDynamicColor = {},
                 onSelectTheme = {},
                 onSelectLanguage = {},
                 onSignIn = { _, _ -> },

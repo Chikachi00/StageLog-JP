@@ -139,7 +139,10 @@ private fun StageLogRoot(
         }
     }
 
-    StageLogTheme(mode = settingsState.themeMode) {
+    StageLogTheme(
+        mode = settingsState.themeMode,
+        dynamicColor = settingsState.dynamicColorEnabled,
+    ) {
         val colors = LocalStageLogColors.current
 
         if (isEditingEvent) {
@@ -298,6 +301,7 @@ private fun StageLogRoot(
 
                         MainTab.SETTINGS -> SettingsScreen(
                             state = settingsState,
+                            onToggleDynamicColor = settingsViewModel::setDynamicColorEnabled,
                             onSelectTheme = settingsViewModel::setThemeMode,
                             onSelectLanguage = settingsViewModel::setLanguageCode,
                             onSignIn = settingsViewModel::signIn,
