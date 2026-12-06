@@ -6,8 +6,12 @@ import com.chikachi.stagelog.core.data.BuiltInVenueStore
 import com.chikachi.stagelog.core.model.BuiltInVenue
 import com.chikachi.stagelog.core.model.EventRecord
 import com.chikachi.stagelog.core.model.SeatInfo
+import com.chikachi.stagelog.core.network.OnlineVenueResult
+import com.chikachi.stagelog.core.network.PhotonPlaceSearchClient
 import com.chikachi.stagelog.core.repository.EventRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -38,6 +42,9 @@ data class EventEditorUiState(
     val notes: String = "",
     val venueQuery: String = "",
     val matchingVenues: List<BuiltInVenue> = emptyList(),
+    val onlineVenues: List<OnlineVenueResult> = emptyList(),
+    val isSearchingOnline: Boolean = false,
+    val onlineSearchError: String? = null,
     val errorMessage: String? = null,
     val isSaving: Boolean = false,
 )
@@ -46,7 +53,9 @@ data class EventEditorUiState(
 class EventEditorViewModel @Inject constructor(
     private val repository: EventRepository,
     private val venueStore: BuiltInVenueStore,
+    private val onlineSearchClient: PhotonPlaceSearchClient,
 ) : ViewModel() {
+    private var onlineSearchJob: Job? = null
     private val _uiState = MutableStateFlow(
         EventEditorUiState(matchingVenues = venueStore.getAll()),
     )
@@ -90,11 +99,41 @@ class EventEditorViewModel @Inject constructor(
             it.copy(
                 venueQuery = query,
                 matchingVenues = venueStore.search(query),
+                onlineSearchError = null,
+            )
+        }
+
+        onlineSearchJob?.cancel()
+        val trimmed = query.trim()
+        if (trimmed.length < 2) {
+            _uiState.update { it.copy(onlineVenues = emptyList(), isSearchingOnline = false) }
+            return
+        }
+
+        onlineSearchJob = viewModelScope.launch {
+            delay(400)
+            _uiState.update { it.copy(isSearchingOnline = true, onlineSearchError = null) }
+            val result = onlineSearchClient.searchVenues(trimmed)
+            result.fold(
+                onSuccess = { places ->
+                    _uiState.update {
+                        it.copy(onlineVenues = places, isSearchingOnline = false)
+                    }
+                },
+                onFailure = { err ->
+                    _uiState.update {
+                        it.copy(
+                            isSearchingOnline = false,
+                            onlineSearchError = err.message ?: "在线地图搜索暂不可用",
+                        )
+                    }
+                },
             )
         }
     }
 
     fun selectBuiltInVenue(venue: BuiltInVenue) {
+        onlineSearchJob?.cancel()
         _uiState.update {
             it.copy(
                 venueId = venue.id,
@@ -105,6 +144,27 @@ class EventEditorViewModel @Inject constructor(
                 longitude = venue.longitude,
                 venueQuery = "",
                 matchingVenues = venueStore.getAll(),
+                onlineVenues = emptyList(),
+                isSearchingOnline = false,
+                errorMessage = null,
+            )
+        }
+    }
+
+    fun selectOnlineVenue(place: OnlineVenueResult) {
+        onlineSearchJob?.cancel()
+        _uiState.update {
+            it.copy(
+                venueId = place.id,
+                venueName = place.name,
+                city = place.city,
+                country = place.country,
+                latitude = place.latitude,
+                longitude = place.longitude,
+                venueQuery = "",
+                matchingVenues = venueStore.getAll(),
+                onlineVenues = emptyList(),
+                isSearchingOnline = false,
                 errorMessage = null,
             )
         }

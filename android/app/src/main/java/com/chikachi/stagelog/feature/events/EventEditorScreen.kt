@@ -47,6 +47,7 @@ import com.chikachi.stagelog.core.designsystem.LocalStageLogColors
 import com.chikachi.stagelog.core.designsystem.StageLogTheme
 import com.chikachi.stagelog.core.designsystem.StageLogThemeMode
 import com.chikachi.stagelog.core.model.BuiltInVenue
+import com.chikachi.stagelog.core.network.OnlineVenueResult
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -56,6 +57,7 @@ fun EventEditorScreen(
     onUpdateField: ((EventEditorUiState) -> EventEditorUiState) -> Unit,
     onVenueQueryChange: (String) -> Unit,
     onSelectVenue: (BuiltInVenue) -> Unit,
+    onSelectOnlineVenue: (OnlineVenueResult) -> Unit = {},
     onSave: () -> Unit,
 ) {
     val colors = LocalStageLogColors.current
@@ -155,7 +157,7 @@ fun EventEditorScreen(
                 ) {
                     Icon(Icons.Outlined.Place, contentDescription = null)
                     Text(
-                        text = if (state.venueName.isBlank()) "从内置日本会场库搜索选择（38 所）" else "已选：${state.venueName}（点击更换）",
+                        text = if (state.venueName.isBlank()) "搜索全球场馆（内置库 + 在线地图）" else "已选：${state.venueName}（点击更换）",
                         modifier = Modifier.padding(start = 6.dp),
                     )
                 }
@@ -270,7 +272,7 @@ fun EventEditorScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Text(
-                    text = "选择日本内置会场",
+                    text = "混合场馆搜索（内置库 + 在线地图）",
                     style = MaterialTheme.typography.titleMedium,
                     color = colors.ink,
                 )
@@ -280,36 +282,104 @@ fun EventEditorScreen(
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
                     shape = RoundedCornerShape(12.dp),
-                    placeholder = { Text("搜索英文 / 日文 / 中文名、城市或别名...") },
+                    placeholder = { Text("输入任意场馆，如 Zepp Shinjuku / 东京巨蛋 / 梅奔...") },
                     leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
                 )
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(380.dp),
+                        .height(400.dp),
                 ) {
-                    items(state.matchingVenues, key = { it.id }) { venue ->
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    onSelectVenue(venue)
-                                    showVenueSheet = false
-                                }
-                                .padding(vertical = 10.dp),
-                        ) {
+                    if (state.matchingVenues.isNotEmpty()) {
+                        item(key = "section-builtin") {
                             Text(
-                                text = listOfNotNull(venue.name, venue.nameZh).joinToString(" · "),
-                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                                color = colors.ink,
-                            )
-                            Text(
-                                text = listOfNotNull(venue.nameJa, venue.city, venue.region).joinToString(" / "),
+                                text = "内置核心日本会场（带坐标与座位图）",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = colors.muted,
+                                color = colors.accent,
+                                modifier = Modifier.padding(top = 6.dp, bottom = 4.dp),
                             )
                         }
-                        HorizontalDivider(color = colors.line)
+                        items(state.matchingVenues, key = { it.id }) { venue ->
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        onSelectVenue(venue)
+                                        showVenueSheet = false
+                                    }
+                                    .padding(vertical = 10.dp),
+                            ) {
+                                Text(
+                                    text = listOfNotNull(venue.name, venue.nameZh).joinToString(" · "),
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                                    color = colors.ink,
+                                )
+                                Text(
+                                    text = listOfNotNull(venue.nameJa, venue.city, venue.region).joinToString(" / "),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = colors.muted,
+                                )
+                            }
+                            HorizontalDivider(color = colors.line)
+                        }
+                    }
+
+                    if (state.venueQuery.trim().length >= 2) {
+                        item(key = "section-online") {
+                            Text(
+                                text = if (state.isSearchingOnline) {
+                                    "在线地图搜索中 (OpenStreetMap)..."
+                                } else {
+                                    "在线地图检索结果（选中自动填入经纬度）"
+                                },
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.accent,
+                                modifier = Modifier.padding(top = 12.dp, bottom = 4.dp),
+                            )
+                        }
+                        if (!state.onlineSearchError.isNullOrBlank()) {
+                            item(key = "online-err") {
+                                Text(
+                                    text = state.onlineSearchError,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = colors.muted,
+                                    modifier = Modifier.padding(vertical = 8.dp),
+                                )
+                            }
+                        } else if (!state.isSearchingOnline && state.onlineVenues.isEmpty()) {
+                            item(key = "online-empty") {
+                                Text(
+                                    text = "未搜到在线结果，可直接在表单输入自定义会场名",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = colors.muted,
+                                    modifier = Modifier.padding(vertical = 8.dp),
+                                )
+                            }
+                        } else {
+                            items(state.onlineVenues, key = { it.id }) { place ->
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            onSelectOnlineVenue(place)
+                                            showVenueSheet = false
+                                        }
+                                        .padding(vertical = 10.dp),
+                                ) {
+                                    Text(
+                                        text = place.name,
+                                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                                        color = colors.ink,
+                                    )
+                                    Text(
+                                        text = "${place.subtitle} (${"%.3f".format(place.latitude)}, ${"%.3f".format(place.longitude)})",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = colors.muted,
+                                    )
+                                }
+                                HorizontalDivider(color = colors.line)
+                            }
+                        }
                     }
                 }
             }

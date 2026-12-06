@@ -51,6 +51,10 @@ import com.chikachi.stagelog.feature.events.EventEditorViewModel
 import com.chikachi.stagelog.feature.events.EventsScreen
 import com.chikachi.stagelog.feature.events.EventsUiState
 import com.chikachi.stagelog.feature.events.EventsViewModel
+import com.chikachi.stagelog.feature.explore.ExploreScreen
+import com.chikachi.stagelog.feature.explore.ExploreViewModel
+import com.chikachi.stagelog.feature.insights.InsightsScreen
+import com.chikachi.stagelog.feature.insights.InsightsViewModel
 import com.chikachi.stagelog.feature.settings.SettingsScreen
 import com.chikachi.stagelog.feature.settings.SettingsViewModel
 import com.chikachi.stagelog.feature.tickets.TicketEditorScreen
@@ -82,12 +86,16 @@ private fun StageLogRoot(
     eventsViewModel: EventsViewModel = hiltViewModel(),
     editorViewModel: EventEditorViewModel = hiltViewModel(),
     ticketsViewModel: TicketsViewModel = hiltViewModel(),
+    exploreViewModel: ExploreViewModel = hiltViewModel(),
+    insightsViewModel: InsightsViewModel = hiltViewModel(),
     settingsViewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val eventsState by eventsViewModel.uiState.collectAsStateWithLifecycle()
     val editorState by editorViewModel.uiState.collectAsStateWithLifecycle()
     val ticketsState by ticketsViewModel.uiState.collectAsStateWithLifecycle()
     val ticketEditorState by ticketsViewModel.editorState.collectAsStateWithLifecycle()
+    val exploreState by exploreViewModel.uiState.collectAsStateWithLifecycle()
+    val insightsState by insightsViewModel.uiState.collectAsStateWithLifecycle()
     val settingsState by settingsViewModel.uiState.collectAsStateWithLifecycle()
 
     var currentTab by rememberSaveable { mutableStateOf(MainTab.EVENTS) }
@@ -121,6 +129,7 @@ private fun StageLogRoot(
                 onUpdateField = editorViewModel::updateField,
                 onVenueQueryChange = editorViewModel::onVenueQueryChange,
                 onSelectVenue = editorViewModel::selectBuiltInVenue,
+                onSelectOnlineVenue = editorViewModel::selectOnlineVenue,
                 onSave = {
                     editorViewModel.save {
                         isEditingEvent = false
@@ -239,17 +248,26 @@ private fun StageLogRoot(
                         modifier = Modifier.padding(innerPadding),
                     )
 
-                    MainTab.EXPLORE -> PhasePlaceholderScreen(
-                        phaseTag = "PHASE 3",
-                        title = "足迹地图与会场库",
-                        description = "将在 Phase 3 接入 MapLibre 原生足迹地图（OSM 免费底图）与 38 所内置会场 / 自定义会场管理。",
+                    MainTab.EXPLORE -> ExploreScreen(
+                        state = exploreState,
+                        onTabSelected = exploreViewModel::onTabSelected,
+                        onSearchQueryChange = exploreViewModel::onSearchQueryChange,
+                        onQuickAddAtBuiltInVenue = { venue ->
+                            editorViewModel.startNew()
+                            editorViewModel.selectBuiltInVenue(venue)
+                            isEditingEvent = true
+                        },
+                        onQuickAddAtOnlineVenue = { place ->
+                            editorViewModel.startNew()
+                            editorViewModel.selectOnlineVenue(place)
+                            isEditingEvent = true
+                        },
                         modifier = Modifier.padding(innerPadding),
                     )
 
-                    MainTab.INSIGHTS -> PhasePlaceholderScreen(
-                        phaseTag = "PHASE 3",
-                        title = "数据洞察与参战热力图",
-                        description = "将在 Phase 3 提供年度统计概览、Compose Canvas 自绘参战日历热力图与 Vico 原生分析图表。",
+                    MainTab.INSIGHTS -> InsightsScreen(
+                        state = insightsState,
+                        onTabSelected = insightsViewModel::onTabSelected,
                         modifier = Modifier.padding(innerPadding),
                     )
 
