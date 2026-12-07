@@ -1,5 +1,6 @@
 package com.chikachi.stagelog
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -8,28 +9,39 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.BarChart
+import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.ConfirmationNumber
 import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -45,6 +57,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -55,6 +68,9 @@ import com.chikachi.stagelog.core.designsystem.LocalStageLogColors
 import com.chikachi.stagelog.core.designsystem.StageLogTheme
 import com.chikachi.stagelog.core.designsystem.StageLogThemeMode
 import com.chikachi.stagelog.core.model.SampleEvents
+import com.chikachi.stagelog.core.network.JapanEventUrlParser
+import com.chikachi.stagelog.feature.calendar.CalendarScreen
+import com.chikachi.stagelog.feature.calendar.CalendarViewModel
 import com.chikachi.stagelog.feature.events.EventEditorScreen
 import com.chikachi.stagelog.feature.events.EventEditorViewModel
 import com.chikachi.stagelog.feature.events.EventsScreen
@@ -76,10 +92,10 @@ import dev.chrisbanes.haze.haze
 
 private enum class MainTab(val label: String, val icon: ImageVector) {
     EVENTS("参战记录", Icons.Outlined.ConfirmationNumber),
+    CALENDAR("日历", Icons.Outlined.CalendarMonth),
     TICKETS("票务", Icons.AutoMirrored.Outlined.ReceiptLong),
-    EXPLORE("足迹会场", Icons.Outlined.Map),
+    EXPLORE("足迹", Icons.Outlined.Map),
     INSIGHTS("洞察", Icons.Outlined.BarChart),
-    SETTINGS("设置", Icons.Outlined.Settings),
 }
 
 @AndroidEntryPoint
@@ -87,16 +103,26 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        val sharedUrl = extractSharedUrl(intent)
         setContent {
-            StageLogRoot()
+            StageLogRoot(initialSharedUrl = sharedUrl)
         }
+    }
+
+    private fun extractSharedUrl(intent: Intent?): String? {
+        if (intent?.action != Intent.ACTION_SEND || intent.type != "text/plain") return null
+        val text = intent.getStringExtra(Intent.EXTRA_TEXT) ?: return null
+        return JapanEventUrlParser.extractFirstUrl(text)
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun StageLogRoot(
+    initialSharedUrl: String? = null,
     eventsViewModel: EventsViewModel = hiltViewModel(),
     editorViewModel: EventEditorViewModel = hiltViewModel(),
+    calendarViewModel: CalendarViewModel = hiltViewModel(),
     ticketsViewModel: TicketsViewModel = hiltViewModel(),
     exploreViewModel: ExploreViewModel = hiltViewModel(),
     insightsViewModel: InsightsViewModel = hiltViewModel(),
@@ -104,6 +130,7 @@ private fun StageLogRoot(
 ) {
     val eventsState by eventsViewModel.uiState.collectAsStateWithLifecycle()
     val editorState by editorViewModel.uiState.collectAsStateWithLifecycle()
+    val calendarState by calendarViewModel.uiState.collectAsStateWithLifecycle()
     val ticketsState by ticketsViewModel.uiState.collectAsStateWithLifecycle()
     val ticketEditorState by ticketsViewModel.editorState.collectAsStateWithLifecycle()
     val exploreState by exploreViewModel.uiState.collectAsStateWithLifecycle()
@@ -114,8 +141,34 @@ private fun StageLogRoot(
     var isEditingEvent by rememberSaveable { mutableStateOf(false) }
     var isEditingTicket by rememberSaveable { mutableStateOf(false) }
     var isSharePosterOpen by rememberSaveable { mutableStateOf(false) }
+    var isSettingsOpen by rememberSaveable { mutableStateOf(false) }
     var posterFeedback by remember { mutableStateOf<String?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
+
+    LaunchedEffect(initialSharedUrl) {
+        if (!initialSharedUrl.isNullOrBlank()) {
+            currentTab = MainTab.CALENDAR
+            calendarViewModel.importFromUrl(initialSharedUrl) { draft, venueId, lat, lon ->
+                editorViewModel.startNew()
+                editorViewModel.updateField {
+                    it.copy(
+                        title = draft.title,
+                        artist = draft.artist,
+                        date = draft.date.ifBlank { it.date },
+                        doorsOpenTime = draft.doorsOpenTime,
+                        startTime = draft.startTime.ifBlank { it.startTime },
+                        venueId = venueId,
+                        venueName = draft.venueName,
+                        city = draft.city,
+                        latitude = lat,
+                        longitude = lon,
+                        notes = draft.notes,
+                    )
+                }
+                isEditingEvent = true
+            }
+        }
+    }
 
     LaunchedEffect(posterFeedback) {
         val msg = posterFeedback
@@ -179,6 +232,36 @@ private fun StageLogRoot(
                 onBack = { isSharePosterOpen = false },
                 onFeedback = { msg -> posterFeedback = msg },
             )
+        } else if (isSettingsOpen) {
+            Scaffold(
+                containerColor = colors.canvas,
+                topBar = {
+                    TopAppBar(
+                        colors = TopAppBarDefaults.topAppBarColors(
+                            containerColor = colors.canvas,
+                            titleContentColor = colors.ink,
+                        ),
+                        navigationIcon = {
+                            IconButton(onClick = { isSettingsOpen = false }) {
+                                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back")
+                            }
+                        },
+                        title = { Text("同步与设置", style = MaterialTheme.typography.titleMedium) },
+                    )
+                },
+            ) { innerPadding ->
+                SettingsScreen(
+                    state = settingsState,
+                    onToggleDynamicColor = settingsViewModel::setDynamicColorEnabled,
+                    onToggleAdvancedMaterial = settingsViewModel::setAdvancedMaterialEnabled,
+                    onSelectTheme = settingsViewModel::setThemeMode,
+                    onSelectLanguage = settingsViewModel::setLanguageCode,
+                    onSignIn = settingsViewModel::signIn,
+                    onSyncNow = settingsViewModel::syncNow,
+                    onSignOut = settingsViewModel::signOut,
+                    modifier = Modifier.padding(innerPadding),
+                )
+            }
         } else {
             var isChromeVisible by remember { mutableStateOf(true) }
             val hazeState = remember { HazeState() }
@@ -214,10 +297,13 @@ private fun StageLogRoot(
 
             Scaffold(
                 containerColor = colors.canvas,
+                topBar = {
+                    StageLogTopChrome(onOpenSettings = { isSettingsOpen = true })
+                },
                 snackbarHost = {
                     SnackbarHost(
                         hostState = snackbarHostState,
-                        modifier = Modifier.padding(bottom = 84.dp),
+                        modifier = Modifier.padding(bottom = 160.dp),
                     )
                 },
             ) { innerPadding ->
@@ -250,6 +336,46 @@ private fun StageLogRoot(
                                 onDeleteEvent = eventsViewModel::onDeleteEvent,
                                 onFetchWeather = eventsViewModel::onFetchWeather,
                                 onLoadSampleData = eventsViewModel::onLoadSampleData,
+                            )
+
+                            MainTab.CALENDAR -> CalendarScreen(
+                                state = calendarState,
+                                onPreviousMonth = calendarViewModel::previousMonth,
+                                onNextMonth = calendarViewModel::nextMonth,
+                                onJumpToToday = calendarViewModel::jumpToToday,
+                                onSelectDate = calendarViewModel::selectDate,
+                                onPreRecordDate = { date ->
+                                    editorViewModel.startNew()
+                                    editorViewModel.updateField { it.copy(date = date.toString()) }
+                                    isEditingEvent = true
+                                },
+                                onEditEvent = { event ->
+                                    editorViewModel.startEditing(event)
+                                    isEditingEvent = true
+                                },
+                                onImportUrl = { rawUrl, onDone ->
+                                    calendarViewModel.importFromUrl(rawUrl) { draft, venueId, lat, lon ->
+                                        onDone()
+                                        editorViewModel.startNew()
+                                        editorViewModel.updateField {
+                                            it.copy(
+                                                title = draft.title,
+                                                artist = draft.artist,
+                                                date = draft.date.ifBlank { it.date },
+                                                doorsOpenTime = draft.doorsOpenTime,
+                                                startTime = draft.startTime.ifBlank { it.startTime },
+                                                venueId = venueId,
+                                                venueName = draft.venueName,
+                                                city = draft.city,
+                                                latitude = lat,
+                                                longitude = lon,
+                                                notes = draft.notes,
+                                            )
+                                        }
+                                        isEditingEvent = true
+                                    }
+                                },
+                                onClearImportError = calendarViewModel::clearImportError,
                             )
 
                             MainTab.TICKETS -> TicketsScreen(
@@ -305,17 +431,6 @@ private fun StageLogRoot(
                             MainTab.INSIGHTS -> InsightsScreen(
                                 state = insightsState,
                                 onTabSelected = insightsViewModel::onTabSelected,
-                            )
-
-                            MainTab.SETTINGS -> SettingsScreen(
-                                state = settingsState,
-                                onToggleDynamicColor = settingsViewModel::setDynamicColorEnabled,
-                                onToggleAdvancedMaterial = settingsViewModel::setAdvancedMaterialEnabled,
-                                onSelectTheme = settingsViewModel::setThemeMode,
-                                onSelectLanguage = settingsViewModel::setLanguageCode,
-                                onSignIn = settingsViewModel::signIn,
-                                onSyncNow = settingsViewModel::syncNow,
-                                onSignOut = settingsViewModel::signOut,
                             )
                         }
                     }
@@ -403,6 +518,53 @@ private fun PhasePlaceholderScreen(
     }
 }
 
+@Composable
+private fun StageLogTopChrome(
+    onOpenSettings: () -> Unit,
+) {
+    val colors = LocalStageLogColors.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .statusBarsPadding()
+            .padding(horizontal = 16.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(8.dp)
+                    .background(colors.accent, CircleShape),
+            )
+            Text(
+                text = "StageLog JP",
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                color = colors.ink,
+            )
+        }
+        Surface(
+            onClick = onOpenSettings,
+            shape = CircleShape,
+            color = colors.surface,
+            border = BorderStroke(1.dp, colors.line),
+            modifier = Modifier.size(34.dp),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = Icons.Outlined.Settings,
+                    contentDescription = "Settings",
+                    tint = colors.muted,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+    }
+}
+
 @Preview(showBackground = true, widthDp = 412, heightDp = 915, name = "Floating Glass Nav Classic")
 @Composable
 fun StageLogAppShellPreview() {
@@ -410,7 +572,10 @@ fun StageLogAppShellPreview() {
         val colors = LocalStageLogColors.current
         val hazeState = remember { HazeState() }
         val navItems = MainTab.entries.map { FloatingNavItem(it, it.label, it.icon) }
-        Scaffold(containerColor = colors.canvas) { innerPadding ->
+        Scaffold(
+            containerColor = colors.canvas,
+            topBar = { StageLogTopChrome(onOpenSettings = {}) },
+        ) { innerPadding ->
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -472,7 +637,10 @@ fun StageLogAppShellNightPreview() {
         val colors = LocalStageLogColors.current
         val hazeState = remember { HazeState() }
         val navItems = MainTab.entries.map { FloatingNavItem(it, it.label, it.icon) }
-        Scaffold(containerColor = colors.canvas) { innerPadding ->
+        Scaffold(
+            containerColor = colors.canvas,
+            topBar = { StageLogTopChrome(onOpenSettings = {}) },
+        ) { innerPadding ->
             Box(
                 modifier = Modifier
                     .fillMaxSize()

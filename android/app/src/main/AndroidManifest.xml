@@ -33,6 +33,13 @@
                     android:scheme="stagelog"
                     android:host="auth-callback" />
             </intent-filter>
+
+            <!-- Share Japan Event URL directly from Browser / X into StageLog JP -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
         </activity>
 
         <receiver
