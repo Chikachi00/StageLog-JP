@@ -82,8 +82,8 @@
       "country": "Japan",
       "region": "Kanagawa",
       "category": "arena",
-      "latitude": 35.4619,
-      "longitude": 139.6284,
+      "latitude": 35.4646,
+      "longitude": 139.6305,
       "capacity": 20000,
       "supportedSeatMap": true
     },
@@ -103,8 +103,8 @@
       "country": "Japan",
       "region": "Kanagawa",
       "category": "arena",
-      "latitude": 35.4572,
-      "longitude": 139.6302,
+      "latitude": 35.4564,
+      "longitude": 139.6317,
       "capacity": 12000,
       "supportedSeatMap": false
     },

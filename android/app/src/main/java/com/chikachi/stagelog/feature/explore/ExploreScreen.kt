@@ -164,6 +164,7 @@ fun ExploreScreen(
     onQuickAddAtBuiltInVenue: (BuiltInVenue) -> Unit,
     onQuickAddAtOnlineVenue: (OnlineVenueResult) -> Unit,
     onSetVenueIcon: (String, String?) -> Unit = { _, _ -> },
+    onCalibratePin: (FootprintPin, (FootprintPin?) -> Unit) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalStageLogColors.current
@@ -442,6 +443,25 @@ fun ExploreScreen(
                                                 }
                                                 Spacer(modifier = Modifier.width(8.dp))
                                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                    Surface(
+                                                        onClick = {
+                                                            onCalibratePin(selected) { updated ->
+                                                                if (updated != null) {
+                                                                    focusedPin = updated
+                                                                }
+                                                            }
+                                                        },
+                                                        shape = CircleShape,
+                                                        color = colors.surfaceSubtle,
+                                                        border = BorderStroke(0.8.dp, colors.line),
+                                                    ) {
+                                                        Text(
+                                                            text = "校准",
+                                                            style = MaterialTheme.typography.labelMedium,
+                                                            color = colors.ink,
+                                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                                                        )
+                                                    }
                                                     Surface(
                                                         onClick = {
                                                             customEmojiDraft = selected.customIcon.orEmpty()

@@ -56,7 +56,7 @@ data class ExploreUiState(
 
 @HiltViewModel
 class ExploreViewModel @Inject constructor(
-    eventRepository: EventRepository,
+    private val eventRepository: EventRepository,
     private val venueStore: BuiltInVenueStore,
     private val onlineSearchClient: PhotonPlaceSearchClient,
     private val preferencesStore: PreferencesStore,
@@ -174,6 +174,26 @@ class ExploreViewModel @Inject constructor(
                 val latest = preferencesStore.venueIcons.first()
                 supabaseService.updateCloudUserMetadata(venueIcons = latest)
             }
+        }
+    }
+
+    fun calibrateVenueCoordinates(
+        pin: FootprintPin,
+        onResult: (FootprintPin?, String) -> Unit,
+    ) {
+        viewModelScope.launch {
+            val query = "${pin.venueName} ${pin.city}".trim()
+            val results = onlineSearchClient.searchVenues(query, limit = 3).getOrDefault(emptyList())
+            val best = results.firstOrNull()
+            if (best == null) {
+                onResult(null, "未找到更精准的 Google Maps 坐标")
+                return@launch
+            }
+            eventRepository.updateVenueCoordinates(pin.venueId, best.latitude, best.longitude)
+            onResult(
+                pin.copy(latitude = best.latitude, longitude = best.longitude),
+                "已用 Google Maps 校准「${pin.venueName}」精准坐标",
+            )
         }
     }
 

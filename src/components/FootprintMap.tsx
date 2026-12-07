@@ -144,9 +144,10 @@ const createCapsuleMarkerIcon = (point: FootprintPoint, verticalOffsetPx = 0, cu
     : `<span class="footprint-pill-dot"></span>`;
   return L.divIcon({
     className: "footprint-pill-icon-wrapper",
-    html: `<div class="footprint-pill-marker ${point.isUpcoming ? "footprint-pill-marker--upcoming" : ""}">${iconHtml}<span class="footprint-pill-label">${escapeHtml(shortLabel)}</span></div>`,
-    iconAnchor: [52, 14 + verticalOffsetPx],
-    popupAnchor: [0, -14 - verticalOffsetPx],
+    html: `<div class="footprint-pill-marker ${point.isUpcoming ? "footprint-pill-marker--upcoming" : ""}" style="transform:translate(-50%, calc(-50% + ${verticalOffsetPx}px))">${iconHtml}<span class="footprint-pill-label">${escapeHtml(shortLabel)}</span></div>`,
+    iconSize: [0, 0],
+    iconAnchor: [0, 0],
+    popupAnchor: [0, -16 + verticalOffsetPx],
   });
 };
 

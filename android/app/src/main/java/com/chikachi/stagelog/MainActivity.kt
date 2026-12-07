@@ -824,6 +824,13 @@ private fun StageLogRoot(
                                             isEditingEvent = true
                                         },
                                         onSetVenueIcon = exploreViewModel::setVenueIcon,
+                                        onCalibratePin = { pin, onUpdated ->
+                                            showSnackbar("正在用 Google Maps 校准坐标…")
+                                            exploreViewModel.calibrateVenueCoordinates(pin) { updated, msg ->
+                                                onUpdated(updated)
+                                                showSnackbar(msg)
+                                            }
+                                        },
                                     )
                                 }
 

@@ -62,6 +62,19 @@ class EventRepository @Inject constructor(
         supabaseService.deleteCloudEvent(id)
     }
 
+    suspend fun updateVenueCoordinates(venueKey: String, latitude: Double, longitude: Double): Int {
+        val all = eventDao.getAllSnapshot().map { it.toDomain(json) }
+        val matching = all.filter {
+            it.venueId == venueKey || it.venueName.equals(venueKey, ignoreCase = true)
+        }
+        matching.forEach { event ->
+            val updated = event.copy(latitude = latitude, longitude = longitude)
+            eventDao.upsert(updated.toEntity(json))
+            supabaseService.upsertCloudCustomVenue(updated)
+        }
+        return matching.size
+    }
+
     suspend fun loadSampleEvents() {
         val now = Instant.now().toString()
         val stamped = SampleEvents.list.map {
