@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedContent
@@ -249,6 +250,21 @@ private fun StageLogRoot(
             isSharePosterOpen -> RootRoute.SHARE_POSTER
             isSettingsOpen -> RootRoute.SETTINGS
             else -> RootRoute.SHELL
+        }
+
+        // Intercept system edge-swipe / back button on secondary screens & non-home tabs
+        BackHandler(enabled = rootRoute != RootRoute.SHELL) {
+            when (rootRoute) {
+                RootRoute.EDIT_EVENT -> isEditingEvent = false
+                RootRoute.EDIT_TICKET -> isEditingTicket = false
+                RootRoute.SHARE_POSTER -> isSharePosterOpen = false
+                RootRoute.SETTINGS -> isSettingsOpen = false
+                RootRoute.SHELL -> Unit
+            }
+        }
+
+        BackHandler(enabled = rootRoute == RootRoute.SHELL && currentTab != MainTab.EVENTS) {
+            currentTab = MainTab.EVENTS
         }
 
         AnimatedContent(
