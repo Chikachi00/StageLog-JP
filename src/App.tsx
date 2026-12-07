@@ -162,6 +162,20 @@ type TicketFormSession =
 
 const isBrowser = () => typeof window !== "undefined" && Boolean(window.localStorage);
 
+const VIEW_ORDER: Record<AppView, number> = {
+  events: 0,
+  calendar: 1,
+  timeline: 1.5,
+  footprint: 2,
+  venues: 2.5,
+  tickets: 3,
+  statistics: 4,
+  analytics: 4.5,
+  add: 99,
+};
+
+type NavDirection = "forward" | "backward" | "sheet" | "fade";
+
 const createNewEventFormSession = (sourceTicketId?: string): EventFormSession => {
   const now = new Date().toISOString();
 
@@ -545,6 +559,21 @@ function App() {
   const [isImportingLocalTickets, setIsImportingLocalTickets] = useState(false);
   const [isSavingEvent, setIsSavingEvent] = useState(false);
   const [activeView, setActiveView] = useState<AppView>(() => getViewFromUrl() ?? "events");
+  const prevViewRef = useRef<AppView>(activeView);
+  const navDirectionRef = useRef<NavDirection>("fade");
+
+  if (prevViewRef.current !== activeView) {
+    const prev = prevViewRef.current;
+    if (activeView === "add") {
+      navDirectionRef.current = "sheet";
+    } else if (prev === "add") {
+      navDirectionRef.current = "fade";
+    } else {
+      navDirectionRef.current = VIEW_ORDER[activeView] >= VIEW_ORDER[prev] ? "forward" : "backward";
+    }
+    prevViewRef.current = activeView;
+  }
+  const navDirection = navDirectionRef.current;
   const [eventFormSession, setEventFormSession] = useState<EventFormSession | null>(
     initialEventFormSession,
   );
@@ -1801,7 +1830,7 @@ function App() {
           </Suspense>
         ) : null}
 
-        <div className="view-stage" key={activeView}>
+        <div className="view-stage" key={activeView} data-nav-dir={navDirection}>
           {activeView === "events" ? (
             <>
               <section className="hero-panel">

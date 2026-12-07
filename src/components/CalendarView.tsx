@@ -312,7 +312,7 @@ export function CalendarView({
             ))}
           </div>
 
-          <div className="calendar-grid" role="grid">
+          <div className="calendar-grid" key={`${viewYear}-${viewMonth}`} role="grid">
             {calendarCells.map((cell, index) => {
               if (!cell) {
                 return <div key={`blank-${index}`} className="calendar-cell calendar-cell--blank" />;
@@ -385,6 +385,7 @@ export function CalendarView({
               </button>
             </div>
 
+            <div className="calendar-agenda-body" key={selectedDate}>
             {selectedDayEvents.length === 0 && selectedDayMilestones.length === 0 ? (
               <div className="calendar-agenda-empty">
                 <CalendarDays size={22} aria-hidden="true" />
@@ -454,6 +455,7 @@ export function CalendarView({
                 ))}
               </div>
             )}
+            </div>
           </div>
 
           <div className="calendar-upcoming-card">

@@ -42,9 +42,20 @@ interface MobileBottomNavProps {
 
 export function MobileBottomNav({ activeView, onNavigate }: MobileBottomNavProps) {
   const { t } = useTranslation();
+  const activeIndex = Math.max(
+    0,
+    mobileNavItems.findIndex((item) => item.matchViews.includes(activeView)),
+  );
 
   return (
     <nav className="mobile-bottom-nav" aria-label={t("mobile.bottomNavigation")}>
+      <span
+        className="mobile-bottom-nav__pill"
+        aria-hidden="true"
+        style={{
+          transform: `translate3d(${activeIndex * 100}%, 0, 0)`,
+        }}
+      />
       {mobileNavItems.map((item) => {
         const Icon = item.icon;
         const isActive = item.matchViews.includes(activeView);
@@ -57,7 +68,7 @@ export function MobileBottomNav({ activeView, onNavigate }: MobileBottomNavProps
             aria-current={isActive ? "page" : undefined}
             onClick={() => onNavigate(item.targetView)}
           >
-            <Icon size={18} aria-hidden="true" />
+            <Icon size={19} strokeWidth={isActive ? 2.2 : 1.85} aria-hidden="true" />
             <span>{t(item.labelKey)}</span>
           </button>
         );

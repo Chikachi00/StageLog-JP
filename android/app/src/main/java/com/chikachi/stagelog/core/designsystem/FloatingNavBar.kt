@@ -2,8 +2,10 @@ package com.chikachi.stagelog.core.designsystem
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -161,18 +163,30 @@ fun <T> FloatingPillNavBar(
                     val isSelected = item.id == selectedId
                     val pillBg by animateColorAsState(
                         targetValue = if (isSelected) colors.accentSoft else Color.Transparent,
-                        animationSpec = tween(180),
+                        animationSpec = tween(200),
                         label = "tab-bg",
                     )
                     val contentColor by animateColorAsState(
                         targetValue = if (isSelected) colors.accent else colors.muted,
-                        animationSpec = tween(180),
+                        animationSpec = tween(200),
                         label = "tab-fg",
+                    )
+                    val itemScale by animateFloatAsState(
+                        targetValue = if (isSelected) 1.03f else 0.97f,
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                            stiffness = Spring.StiffnessMedium,
+                        ),
+                        label = "tab-scale",
                     )
 
                     Surface(
                         modifier = Modifier
                             .weight(1f)
+                            .graphicsLayer {
+                                scaleX = itemScale
+                                scaleY = itemScale
+                            }
                             .clip(pillShape)
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
@@ -184,6 +198,14 @@ fun <T> FloatingPillNavBar(
                             },
                         shape = pillShape,
                         color = pillBg,
+                        border = if (isSelected && useGlass) {
+                            BorderStroke(
+                                width = 0.75.dp,
+                                color = Color.White.copy(alpha = if (colors.isDark) 0.18f else 0.78f),
+                            )
+                        } else {
+                            null
+                        },
                     ) {
                         Column(
                             modifier = Modifier.padding(vertical = 6.dp),

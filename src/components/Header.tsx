@@ -4,7 +4,6 @@ import {
   Cloud,
   HardDrive,
   MapPinned,
-  Menu,
   Plus,
   ReceiptText,
   SlidersHorizontal,
@@ -204,16 +203,25 @@ export function Header({
         <span>{currentViewLabel}</span>
       </div>
 
-      <button
-        className="mobile-menu-button"
-        type="button"
-        aria-expanded={isDrawerOpen}
-        aria-label={t("mobile.menu")}
-        onClick={(event) => openDrawer(event.currentTarget)}
-      >
-        <Menu size={18} aria-hidden="true" />
-        <span>{t("mobile.more")}</span>
-      </button>
+      <div className="mobile-header-actions">
+        <button
+          className={`mobile-glass-icon-btn mobile-glass-icon-btn--accent ${activeView === "add" ? "is-active" : ""}`}
+          type="button"
+          aria-label={t("nav.add")}
+          onClick={() => onNavigate("add")}
+        >
+          <Plus size={18} aria-hidden="true" />
+        </button>
+        <button
+          className="mobile-glass-icon-btn"
+          type="button"
+          aria-expanded={isDrawerOpen}
+          aria-label={t("nav.settings")}
+          onClick={(event) => openDrawer(event.currentTarget)}
+        >
+          <SlidersHorizontal size={16} aria-hidden="true" />
+        </button>
+      </div>
 
       <nav className="site-nav desktop-header-content" ref={navRef} aria-label="Primary navigation">
         {pillStyle.visible ? (

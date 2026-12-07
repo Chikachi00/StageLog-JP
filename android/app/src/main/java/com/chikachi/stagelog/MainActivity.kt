@@ -7,14 +7,18 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -116,6 +120,14 @@ private enum class MainTab(val label: String, val icon: ImageVector) {
     TICKETS("票务", Icons.AutoMirrored.Outlined.ReceiptLong),
     EXPLORE("足迹", Icons.Outlined.Map),
     INSIGHTS("洞察", Icons.Outlined.BarChart),
+}
+
+private enum class RootRoute {
+    SHELL,
+    EDIT_EVENT,
+    EDIT_TICKET,
+    SHARE_POSTER,
+    SETTINGS,
 }
 
 @AndroidEntryPoint
@@ -244,70 +256,91 @@ private fun StageLogRoot(
         dynamicColor = settingsState.dynamicColorEnabled,
     ) {
         val colors = LocalStageLogColors.current
+        val rootRoute = when {
+            isEditingEvent -> RootRoute.EDIT_EVENT
+            isEditingTicket -> RootRoute.EDIT_TICKET
+            isSharePosterOpen -> RootRoute.SHARE_POSTER
+            isSettingsOpen -> RootRoute.SETTINGS
+            else -> RootRoute.SHELL
+        }
 
-        if (isEditingEvent) {
-            EventEditorScreen(
-                state = editorState,
-                onBack = { isEditingEvent = false },
-                onUpdateField = editorViewModel::updateField,
-                onVenueQueryChange = editorViewModel::onVenueQueryChange,
-                onSelectVenue = editorViewModel::selectBuiltInVenue,
-                onSelectOnlineVenue = editorViewModel::selectOnlineVenue,
-                onSave = {
-                    editorViewModel.save {
-                        isEditingEvent = false
-                    }
-                },
-            )
-        } else if (isEditingTicket) {
-            TicketEditorScreen(
-                state = ticketEditorState,
-                onBack = { isEditingTicket = false },
-                onUpdate = ticketsViewModel::updateEditor,
-                onSave = {
-                    ticketsViewModel.saveEditor {
-                        isEditingTicket = false
-                    }
-                },
-            )
-        } else if (isSharePosterOpen) {
-            SharePosterScreen(
-                events = eventsState.allEvents,
-                initialTheme = settingsState.themeMode,
-                onBack = { isSharePosterOpen = false },
-                onFeedback = { msg -> posterFeedback = msg },
-            )
-        } else if (isSettingsOpen) {
-            Scaffold(
-                containerColor = colors.canvas,
-                topBar = {
-                    TopAppBar(
-                        colors = TopAppBarDefaults.topAppBarColors(
-                            containerColor = colors.canvas,
-                            titleContentColor = colors.ink,
-                        ),
-                        navigationIcon = {
-                            IconButton(onClick = { isSettingsOpen = false }) {
-                                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back")
-                            }
-                        },
-                        title = { Text("同步与设置", style = MaterialTheme.typography.titleMedium) },
-                    )
-                },
-            ) { innerPadding ->
-                SettingsScreen(
-                    state = settingsState,
-                    onToggleDynamicColor = settingsViewModel::setDynamicColorEnabled,
-                    onToggleAdvancedMaterial = settingsViewModel::setAdvancedMaterialEnabled,
-                    onSelectTheme = settingsViewModel::setThemeMode,
-                    onSelectLanguage = settingsViewModel::setLanguageCode,
-                    onSignIn = settingsViewModel::signIn,
-                    onSyncNow = settingsViewModel::syncNow,
-                    onSignOut = settingsViewModel::signOut,
-                    modifier = Modifier.padding(innerPadding),
+        AnimatedContent(
+            targetState = rootRoute,
+            transitionSpec = {
+                if (targetState != RootRoute.SHELL) {
+                    (slideInVertically(tween(300, easing = FastOutSlowInEasing)) { it / 14 } + fadeIn(tween(240))) togetherWith
+                        fadeOut(tween(160))
+                } else {
+                    fadeIn(tween(220)) togetherWith
+                        (slideOutVertically(tween(220, easing = FastOutSlowInEasing)) { it / 16 } + fadeOut(tween(180)))
+                }
+            },
+            label = "root-route-transition",
+        ) { route ->
+            when (route) {
+                RootRoute.EDIT_EVENT -> EventEditorScreen(
+                    state = editorState,
+                    onBack = { isEditingEvent = false },
+                    onUpdateField = editorViewModel::updateField,
+                    onVenueQueryChange = editorViewModel::onVenueQueryChange,
+                    onSelectVenue = editorViewModel::selectBuiltInVenue,
+                    onSelectOnlineVenue = editorViewModel::selectOnlineVenue,
+                    onSave = {
+                        editorViewModel.save {
+                            isEditingEvent = false
+                        }
+                    },
                 )
-            }
-        } else {
+
+                RootRoute.EDIT_TICKET -> TicketEditorScreen(
+                    state = ticketEditorState,
+                    onBack = { isEditingTicket = false },
+                    onUpdate = ticketsViewModel::updateEditor,
+                    onSave = {
+                        ticketsViewModel.saveEditor {
+                            isEditingTicket = false
+                        }
+                    },
+                )
+
+                RootRoute.SHARE_POSTER -> SharePosterScreen(
+                    events = eventsState.allEvents,
+                    initialTheme = settingsState.themeMode,
+                    onBack = { isSharePosterOpen = false },
+                    onFeedback = { msg -> posterFeedback = msg },
+                )
+
+                RootRoute.SETTINGS -> Scaffold(
+                    containerColor = colors.canvas,
+                    topBar = {
+                        TopAppBar(
+                            colors = TopAppBarDefaults.topAppBarColors(
+                                containerColor = colors.canvas,
+                                titleContentColor = colors.ink,
+                            ),
+                            navigationIcon = {
+                                IconButton(onClick = { isSettingsOpen = false }) {
+                                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back")
+                                }
+                            },
+                            title = { Text("同步与设置", style = MaterialTheme.typography.titleMedium) },
+                        )
+                    },
+                ) { innerPadding ->
+                    SettingsScreen(
+                        state = settingsState,
+                        onToggleDynamicColor = settingsViewModel::setDynamicColorEnabled,
+                        onToggleAdvancedMaterial = settingsViewModel::setAdvancedMaterialEnabled,
+                        onSelectTheme = settingsViewModel::setThemeMode,
+                        onSelectLanguage = settingsViewModel::setLanguageCode,
+                        onSignIn = settingsViewModel::signIn,
+                        onSyncNow = settingsViewModel::syncNow,
+                        onSignOut = settingsViewModel::signOut,
+                        modifier = Modifier.padding(innerPadding),
+                    )
+                }
+
+                RootRoute.SHELL -> {
             var isChromeVisible by remember { mutableStateOf(true) }
             val hazeState = remember { HazeState() }
             val navItems = remember {
@@ -343,7 +376,10 @@ private fun StageLogRoot(
             Scaffold(
                 containerColor = colors.canvas,
                 topBar = {
-                    StageLogTopChrome(onOpenSettings = { isSettingsOpen = true })
+                    StageLogTopChrome(
+                        title = currentTab.label,
+                        onOpenSettings = { isSettingsOpen = true },
+                    )
                 },
                 snackbarHost = {
                     SnackbarHost(
@@ -363,7 +399,20 @@ private fun StageLogRoot(
                             .fillMaxSize()
                             .haze(state = hazeState),
                     ) {
-                        when (currentTab) {
+                        AnimatedContent(
+                            targetState = currentTab,
+                            transitionSpec = {
+                                val forward = targetState.ordinal >= initialState.ordinal
+                                (slideInHorizontally(tween(280, easing = FastOutSlowInEasing)) {
+                                    if (forward) it / 8 else -it / 8
+                                } + fadeIn(tween(220))) togetherWith
+                                    (slideOutHorizontally(tween(200, easing = FastOutSlowInEasing)) {
+                                        if (forward) -it / 12 else it / 12
+                                    } + fadeOut(tween(140)))
+                            },
+                            label = "main-tab-transition",
+                        ) { tab ->
+                            when (tab) {
                             MainTab.EVENTS -> EventsScreen(
                                 state = eventsState,
                                 onSearchQueryChange = eventsViewModel::onSearchQueryChange,
@@ -473,10 +522,11 @@ private fun StageLogRoot(
                                 },
                             )
 
-                            MainTab.INSIGHTS -> InsightsScreen(
-                                state = insightsState,
-                                onTabSelected = insightsViewModel::onTabSelected,
-                            )
+                                MainTab.INSIGHTS -> InsightsScreen(
+                                    state = insightsState,
+                                    onTabSelected = insightsViewModel::onTabSelected,
+                                )
+                            }
                         }
                     }
 
@@ -640,6 +690,8 @@ private fun StageLogRoot(
                     )
                 }
             }
+                }
+            }
         }
     }
 }
@@ -686,38 +738,62 @@ private fun PhasePlaceholderScreen(
 
 @Composable
 private fun StageLogTopChrome(
+    title: String = "参战记录",
     onOpenSettings: () -> Unit,
 ) {
     val colors = LocalStageLogColors.current
-    Row(
+    Box(
         modifier = Modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
+            .padding(horizontal = 16.dp, vertical = 8.dp),
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        Surface(
+            shape = RoundedCornerShape(9.dp),
+            color = colors.accent,
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                .size(28.dp),
         ) {
-            Box(
-                modifier = Modifier
-                    .size(8.dp)
-                    .background(colors.accent, CircleShape),
-            )
-            Text(
-                text = "StageLog JP",
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                color = colors.ink,
-            )
+            Box(contentAlignment = Alignment.Center) {
+                Text(
+                    text = "SL",
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                    color = colors.accentInk,
+                )
+            }
         }
+
+        Surface(
+            shape = RoundedCornerShape(999.dp),
+            color = colors.surface.copy(alpha = 0.85f),
+            border = BorderStroke(0.5.dp, colors.line),
+            modifier = Modifier.align(Alignment.Center),
+        ) {
+            AnimatedContent(
+                targetState = title,
+                transitionSpec = {
+                    fadeIn(tween(180)) togetherWith fadeOut(tween(120))
+                },
+                label = "top-title-transition",
+            ) { currentTitle ->
+                Text(
+                    text = currentTitle,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    color = colors.ink,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp),
+                )
+            }
+        }
+
         Surface(
             onClick = onOpenSettings,
             shape = CircleShape,
-            color = colors.surface,
-            border = BorderStroke(1.dp, colors.line),
-            modifier = Modifier.size(34.dp),
+            color = colors.surface.copy(alpha = 0.88f),
+            border = BorderStroke(0.75.dp, colors.line),
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .size(34.dp),
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(

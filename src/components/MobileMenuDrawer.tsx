@@ -1,5 +1,6 @@
 import { Cloud, Globe, Palette, X } from "lucide-react";
 import { useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import type { BackupImportMode, BackupImportResult, StageLogBackup } from "../types/backup";
 import type { EventRecord } from "../types/event";
@@ -86,8 +87,8 @@ export function MobileMenuDrawer({
     return null;
   }
 
-  return (
-    <div className="mobile-drawer" role="presentation">
+  return createPortal(
+    <div className="mobile-drawer" data-theme={theme} role="presentation">
       <button
         className="mobile-drawer__backdrop"
         type="button"
@@ -100,6 +101,7 @@ export function MobileMenuDrawer({
         aria-modal="true"
         aria-label={t("nav.settings")}
       >
+        <div className="mobile-drawer__handle" aria-hidden="true" />
         <div className="mobile-drawer__header">
           <div>
             <span className="eyebrow">{t("nav.settings")}</span>
@@ -163,6 +165,7 @@ export function MobileMenuDrawer({
           />
         </section>
       </aside>
-    </div>
+    </div>,
+    document.body,
   );
 }

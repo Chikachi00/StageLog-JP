@@ -17,6 +17,12 @@ export function FilterBar({ filters, years, artists, venues, onChange, onClear }
     onChange({ ...filters, [field]: value });
   };
 
+  const hasActiveFilter =
+    Boolean(filters.search.trim()) ||
+    filters.year !== "all" ||
+    filters.artist !== "all" ||
+    filters.venue !== "all";
+
   return (
     <section className="filter-bar" aria-label={t("filters.aria")}>
       <label className="search-field">
@@ -28,46 +34,50 @@ export function FilterBar({ filters, years, artists, venues, onChange, onClear }
         />
       </label>
 
-      <label>
-        {t("filters.year")}
-        <select value={filters.year} onChange={(event) => updateFilter("year", event.target.value)}>
-          <option value="all">{t("filters.allYears")}</option>
-          {years.map((year) => (
-            <option key={year} value={year}>
-              {year}
-            </option>
-          ))}
-        </select>
-      </label>
+      <div className="filter-bar__controls">
+        <label>
+          <span className="filter-bar__label">{t("filters.year")}</span>
+          <select value={filters.year} onChange={(event) => updateFilter("year", event.target.value)}>
+            <option value="all">{t("filters.allYears")}</option>
+            {years.map((year) => (
+              <option key={year} value={year}>
+                {year}
+              </option>
+            ))}
+          </select>
+        </label>
 
-      <label>
-        {t("filters.artist")}
-        <select value={filters.artist} onChange={(event) => updateFilter("artist", event.target.value)}>
-          <option value="all">{t("filters.allArtists")}</option>
-          {artists.map((artist) => (
-            <option key={artist} value={artist}>
-              {artist}
-            </option>
-          ))}
-        </select>
-      </label>
+        <label>
+          <span className="filter-bar__label">{t("filters.artist")}</span>
+          <select value={filters.artist} onChange={(event) => updateFilter("artist", event.target.value)}>
+            <option value="all">{t("filters.allArtists")}</option>
+            {artists.map((artist) => (
+              <option key={artist} value={artist}>
+                {artist}
+              </option>
+            ))}
+          </select>
+        </label>
 
-      <label>
-        {t("filters.venue")}
-        <select value={filters.venue} onChange={(event) => updateFilter("venue", event.target.value)}>
-          <option value="all">{t("filters.allVenues")}</option>
-          {venues.map((venue) => (
-            <option key={venue} value={venue}>
-              {venue}
-            </option>
-          ))}
-        </select>
-      </label>
+        <label>
+          <span className="filter-bar__label">{t("filters.venue")}</span>
+          <select value={filters.venue} onChange={(event) => updateFilter("venue", event.target.value)}>
+            <option value="all">{t("filters.allVenues")}</option>
+            {venues.map((venue) => (
+              <option key={venue} value={venue}>
+                {venue}
+              </option>
+            ))}
+          </select>
+        </label>
 
-      <button className="ghost-button" type="button" onClick={onClear}>
-        <RotateCcw size={16} aria-hidden="true" />
-        {t("filters.clear")}
-      </button>
+        {hasActiveFilter ? (
+          <button className="ghost-button filter-bar__reset" type="button" onClick={onClear}>
+            <RotateCcw size={15} aria-hidden="true" />
+            {t("filters.clear")}
+          </button>
+        ) : null}
+      </div>
     </section>
   );
 }

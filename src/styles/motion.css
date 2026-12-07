@@ -88,9 +88,105 @@
   }
 }
 
-/* P1: View stage entrance */
+@keyframes view-slide-forward {
+  from {
+    opacity: 0;
+    transform: translate3d(24px, 0, 0) scale(0.992);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes view-slide-backward {
+  from {
+    opacity: 0;
+    transform: translate3d(-24px, 0, 0) scale(0.992);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes view-sheet-up {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 28px, 0) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes sheet-slide-up {
+  from {
+    opacity: 0.75;
+    transform: translate3d(0, 100%, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes calendar-soft-swap {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+/* P1: Directional view stage entrance */
 .view-stage {
-  animation: view-enter 220ms cubic-bezier(0.32, 0.72, 0, 1) both;
+  animation: view-enter 260ms cubic-bezier(0.32, 0.72, 0, 1) both;
+  will-change: transform, opacity;
+}
+
+.view-stage[data-nav-dir="forward"] {
+  animation: view-slide-forward 320ms cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+
+.view-stage[data-nav-dir="backward"] {
+  animation: view-slide-backward 320ms cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+
+.view-stage[data-nav-dir="sheet"] {
+  animation: view-sheet-up 340ms cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+
+/* Calendar month & day agenda transitions */
+.calendar-grid,
+.calendar-agenda-body {
+  animation: calendar-soft-swap 240ms cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+
+.calendar-modal-backdrop {
+  animation: backdrop-fade-in 180ms ease-out both;
+}
+
+.calendar-modal {
+  animation: modal-expand-in 260ms cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+
+@media (max-width: 767px) {
+  .view-stage[data-nav-dir="forward"] {
+    animation-duration: 380ms;
+  }
+
+  .view-stage[data-nav-dir="backward"] {
+    animation-duration: 380ms;
+  }
+
+  .mobile-drawer__panel {
+    animation: sheet-slide-up 380ms cubic-bezier(0.32, 0.72, 0, 1) both;
+  }
 }
 
 /* P3: Settings / Mobile Drawer entrance */
@@ -165,13 +261,17 @@
 /* Accessibility: Reduced Motion */
 @media (prefers-reduced-motion: reduce) {
   .view-stage,
+  .view-stage[data-nav-dir],
+  .calendar-grid,
+  .calendar-agenda-body,
+  .calendar-modal,
   .mobile-drawer__panel,
   .share-poster-modal__panel,
   .toast-banner,
   .ticket-grid > .ticket-card,
   .ticket-wall > .ticket-wall-card {
-    animation-name: backdrop-fade-in;
-    animation-duration: 150ms;
+    animation-name: backdrop-fade-in !important;
+    animation-duration: 150ms !important;
     animation-delay: 0ms !important;
   }
 
