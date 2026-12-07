@@ -60,6 +60,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -87,25 +88,41 @@ import com.chikachi.stagelog.core.designsystem.StageLogThemeMode
 import com.chikachi.stagelog.core.model.BuiltInVenue
 import com.chikachi.stagelog.core.network.OnlineVenueResult
 import org.osmdroid.config.Configuration
-import org.osmdroid.tileprovider.tilesource.XYTileSource
+import org.osmdroid.tileprovider.MapTileProviderBasic
+import org.osmdroid.tileprovider.tilesource.OnlineTileSourceBase
 import org.osmdroid.util.BoundingBox
 import org.osmdroid.util.GeoPoint
+import org.osmdroid.util.MapTileIndex
 import org.osmdroid.views.CustomZoomButtonsController
 import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.Marker
 import org.osmdroid.views.overlay.Polyline
+import org.osmdroid.views.overlay.TilesOverlay
 import java.io.File
 import kotlin.math.roundToInt
 
-private val GSI_PALE_TILE_SOURCE = XYTileSource(
-    "GSI-Pale",
-    5,
-    18,
-    256,
-    ".png",
-    arrayOf("https://cyberjapandata.gsi.go.jp/xyz/pale/"),
-    "© 国土地理院",
-)
+private fun esriCanvasTileSource(name: String, servicePath: String): OnlineTileSourceBase =
+    object : OnlineTileSourceBase(
+        name,
+        2,
+        16,
+        256,
+        "",
+        arrayOf("https://server.arcgisonline.com/ArcGIS/rest/services/$servicePath/MapServer/tile/"),
+        "© Esri",
+    ) {
+        override fun getTileURLString(pMapTileIndex: Long): String {
+            val z = MapTileIndex.getZoom(pMapTileIndex)
+            val x = MapTileIndex.getX(pMapTileIndex)
+            val y = MapTileIndex.getY(pMapTileIndex)
+            return "$baseUrl$z/$y/$x"
+        }
+    }
+
+private val ESRI_LIGHT_BASE = esriCanvasTileSource("Esri-Light-Gray-Base", "Canvas/World_Light_Gray_Base")
+private val ESRI_LIGHT_REF = esriCanvasTileSource("Esri-Light-Gray-Ref", "Canvas/World_Light_Gray_Reference")
+private val ESRI_DARK_BASE = esriCanvasTileSource("Esri-Dark-Gray-Base", "Canvas/World_Dark_Gray_Base")
+private val ESRI_DARK_REF = esriCanvasTileSource("Esri-Dark-Gray-Ref", "Canvas/World_Dark_Gray_Reference")
 
 @Composable
 fun ExploreScreen(
@@ -859,18 +876,14 @@ private fun FootprintInteractiveMap(
     val inkArgb = colors.ink.toArgb()
     val lineArgb = colors.line.toArgb()
 
-    // Soft dark-slate filter for Night mode (much smoother than harsh pure-black inversion)
-    val darkSlateFilter = remember {
-        ColorMatrixColorFilter(
-            ColorMatrix(
-                floatArrayOf(
-                    -0.78f, 0f, 0f, 0f, 215f,
-                    0f, -0.78f, 0f, 0f, 220f,
-                    0f, 0f, -0.72f, 0f, 232f,
-                    0f, 0f, 0f, 1f, 0f,
-                ),
-            ),
-        )
+    val refProvider = remember(isDark) {
+        MapTileProviderBasic(context, if (isDark) ESRI_DARK_REF else ESRI_LIGHT_REF)
+    }
+    val refOverlay = remember(refProvider) {
+        TilesOverlay(refProvider, context).apply {
+            loadingBackgroundColor = android.graphics.Color.TRANSPARENT
+            loadingLineColor = android.graphics.Color.TRANSPARENT
+        }
     }
 
     val mapView = remember {
@@ -880,12 +893,12 @@ private fun FootprintInteractiveMap(
             osmdroidTileCache = File(context.cacheDir, "osmdroid/tiles")
         }
         MapView(context).apply {
-            setTileSource(GSI_PALE_TILE_SOURCE)
+            setTileSource(if (isDark) ESRI_DARK_BASE else ESRI_LIGHT_BASE)
             setMultiTouchControls(true)
             zoomController.setVisibility(CustomZoomButtonsController.Visibility.NEVER)
             isTilesScaledToDpi = true
-            minZoomLevel = 5.0
-            maxZoomLevel = 18.0
+            minZoomLevel = 2.0
+            maxZoomLevel = 16.0
             controller.setZoom(6.0)
             controller.setCenter(GeoPoint(35.6812, 139.7671))
             setOnTouchListener { view, event ->
@@ -910,13 +923,18 @@ private fun FootprintInteractiveMap(
 
     Box(
         modifier = modifier
-            .background(if (isDark) Color(0xFF1A1E28) else Color(0xFFF4F6F9)),
+            .background(if (isDark) Color(0xFF1A1C22) else Color(0xFFEFF1F4)),
     ) {
         AndroidView(
             factory = { mapView },
             update = { mv ->
-                mv.overlayManager.tilesOverlay.setColorFilter(if (isDark) darkSlateFilter else null)
+                val targetBase = if (isDark) ESRI_DARK_BASE else ESRI_LIGHT_BASE
+                if (mv.tileProvider.tileSource.name() != targetBase.name()) {
+                    mv.setTileSource(targetBase)
+                }
+                mv.overlayManager.tilesOverlay.setColorFilter(null)
                 mv.overlays.clear()
+                mv.overlays.add(refOverlay)
                 val density = context.resources.displayMetrics.density
 
                 // Pilgrimage route line (chronological)
@@ -939,8 +957,18 @@ private fun FootprintInteractiveMap(
                     mv.overlays.add(line)
                 }
 
-                // Custom capsule markers
+                // Custom capsule markers with vertical stagger for closely clustered venues
+                val placedCoords = mutableListOf<Pair<Double, Double>>()
                 pins.forEach { pin ->
+                    val nearbyCount = placedCoords.count { (la, lo) ->
+                        kotlin.math.abs(la - pin.latitude) < 0.03 && kotlin.math.abs(lo - pin.longitude) < 0.03
+                    }
+                    placedCoords.add(pin.latitude to pin.longitude)
+                    val anchorV = when {
+                        nearbyCount == 0 -> Marker.ANCHOR_CENTER
+                        nearbyCount % 2 == 1 -> 1.15f
+                        else -> -0.15f
+                    }
                     val isFocused = focusedPin?.venueId == pin.venueId
                     val pillDrawable = createCapsulePinDrawable(
                         context = context,
@@ -957,7 +985,7 @@ private fun FootprintInteractiveMap(
                         title = pin.venueName
                         snippet = "${pin.city} · ${pin.visitCount} 场"
                         icon = pillDrawable
-                        setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
+                        setAnchor(Marker.ANCHOR_CENTER, anchorV)
                         setOnMarkerClickListener { _, _ ->
                             onSelectPin(pin)
                             true

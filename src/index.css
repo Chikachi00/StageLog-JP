@@ -6231,8 +6231,12 @@ textarea:focus {
   color: #fff;
 }
 
-.app-shell[data-theme="night"] .footprint-map--pale .leaflet-tile-pane {
-  filter: invert(0.88) hue-rotate(188deg) saturate(0.45) brightness(0.92) contrast(0.95);
+.footprint-map--canvas {
+  background: #eff1f4;
+}
+
+.app-shell[data-theme="night"] .footprint-map--canvas {
+  background: #1a1c22;
 }
 
 .footprint-pill-icon-wrapper {

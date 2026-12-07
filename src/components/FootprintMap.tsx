@@ -3,6 +3,7 @@ import "leaflet/dist/leaflet.css";
 import { useEffect, useMemo, useState } from "react";
 import { MapContainer, Marker, Polyline, Popup, TileLayer, useMap } from "react-leaflet";
 import { useTranslation } from "react-i18next";
+import { useUserSettings } from "../context/UserSettingsContext";
 import type { FootprintPoint } from "../utils/footprintMapUtils";
 import { formatFootprintPopupTime } from "../utils/footprintMapUtils";
 import { formatDate } from "../utils/dateUtils";
@@ -128,31 +129,43 @@ function FitFootprintBounds({ points }: { points: FootprintPoint[] }) {
 const escapeHtml = (value: string) =>
   value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
-const createCapsuleMarkerIcon = (point: FootprintPoint) => {
+const JAPAN_TILE_BOUNDS: [[number, number], [number, number]] = [
+  [23.8, 122.5],
+  [46.2, 146.5],
+];
+
+const createCapsuleMarkerIcon = (point: FootprintPoint, verticalOffsetPx = 0) => {
   const rawName = point.venueName || point.title || "Venue";
   const shortLabel = rawName.length > 14 ? `${rawName.slice(0, 13)}…` : rawName;
   return L.divIcon({
     className: "footprint-pill-icon-wrapper",
     html: `<div class="footprint-pill-marker ${point.isUpcoming ? "footprint-pill-marker--upcoming" : ""}"><span class="footprint-pill-dot"></span><span class="footprint-pill-label">${escapeHtml(shortLabel)}</span></div>`,
-    iconAnchor: [52, 14],
-    popupAnchor: [0, -14],
+    iconAnchor: [52, 14 + verticalOffsetPx],
+    popupAnchor: [0, -14 - verticalOffsetPx],
   });
 };
 
 export function FootprintMap({ points }: FootprintMapProps) {
   const { t } = useTranslation();
+  const { theme } = useUserSettings();
+  const isNight = theme === "night";
   const [mapMode, setMapMode] = useState<"real" | "japan47">("real");
   const [showRoutes, setShowRoutes] = useState(true);
   const [selectedPref, setSelectedPref] = useState<string | null>(null);
 
-  const markerIcons = useMemo(
-    () =>
-      points.reduce<Record<string, L.DivIcon>>((result, point) => {
-        result[point.eventId] = createCapsuleMarkerIcon(point);
-        return result;
-      }, {}),
-    [points],
-  );
+  const markerIcons = useMemo(() => {
+    const result: Record<string, L.DivIcon> = {};
+    const placed: Array<{ lat: number; lon: number }> = [];
+    for (const point of points) {
+      const nearbyCount = placed.filter(
+        (p) => Math.abs(p.lat - point.latitude) < 0.03 && Math.abs(p.lon - point.longitude) < 0.03,
+      ).length;
+      const verticalOffset = nearbyCount === 0 ? 0 : nearbyCount % 2 === 1 ? -22 : 22;
+      result[point.eventId] = createCapsuleMarkerIcon(point, verticalOffset);
+      placed.push({ lat: point.latitude, lon: point.longitude });
+    }
+    return result;
+  }, [points]);
 
   const routePositions = useMemo<[number, number][]>(() => {
     const sorted = [...points].sort((a, b) => a.date.localeCompare(b.date));
@@ -215,17 +228,36 @@ export function FootprintMap({ points }: FootprintMapProps) {
         <MapContainer
           attributionControl
           center={DEFAULT_CENTER}
-          className="footprint-map footprint-map--pale"
-          minZoom={5}
-          maxZoom={18}
+          className="footprint-map footprint-map--canvas"
+          minZoom={2}
+          maxZoom={16}
           scrollWheelZoom
           zoom={DEFAULT_ZOOM}
         >
+          {/* Esri Minimalist Editorial Canvas (Native Light Gray / Dark Gray, global, zero API key) */}
           <TileLayer
-            attribution='&copy; <a href="https://maps.gsi.go.jp/development/ichiran.html">国土地理院</a>'
-            maxZoom={18}
-            minZoom={5}
-            url="https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png"
+            attribution="Tiles &copy; Esri"
+            key={isNight ? "esri-dark-base" : "esri-light-base"}
+            maxZoom={16}
+            minZoom={2}
+            url={
+              isNight
+                ? "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}"
+                : "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}"
+            }
+            zIndex={1}
+          />
+          <TileLayer
+            key={isNight ? "esri-dark-ref" : "esri-light-ref"}
+            maxZoom={16}
+            minZoom={2}
+            opacity={isNight ? 0.85 : 0.92}
+            url={
+              isNight
+                ? "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}"
+                : "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}"
+            }
+            zIndex={2}
           />
           <FitFootprintBounds points={points} />
           {showRoutes && routePositions.length >= 2 ? (
