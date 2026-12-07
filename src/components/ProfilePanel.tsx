@@ -1,4 +1,4 @@
-import { Camera, Save, Trash2, UserRound } from "lucide-react";
+import { Camera, Pencil, Save, Trash2, UserRound } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { ChangeEvent, FormEvent } from "react";
 import { useTranslation } from "react-i18next";
@@ -42,6 +42,7 @@ export function ProfilePanel() {
   const [homeRegion, setHomeRegion] = useState("");
   const [message, setMessage] = useState("");
   const [saving, setSaving] = useState(false);
+  const [isEditingFields, setIsEditingFields] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -93,6 +94,7 @@ export function ProfilePanel() {
         homeRegion: homeRegion.trim() || undefined,
       });
       setMessage(t("profile.saved"));
+      setIsEditingFields(false);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : t("profile.saveFailed"));
     } finally {
@@ -129,7 +131,20 @@ export function ProfilePanel() {
           onChange={(event) => void handleAvatarFileChange(event)}
         />
         <div className="profile-panel__identity">
-          <strong>{displayName || profile?.displayName || t("profile.title")}</strong>
+          <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+            <strong>{displayName || profile?.displayName || t("profile.title")}</strong>
+            {user ? (
+              <button
+                className="profile-avatar-remove"
+                style={{ marginTop: 0 }}
+                type="button"
+                onClick={() => setIsEditingFields((prev) => !prev)}
+                title="编辑资料"
+              >
+                <Pencil size={12} aria-hidden="true" />
+              </button>
+            ) : null}
+          </div>
           <span>{user?.email || t("profile.signInHint")}</span>
           {avatarUrl ? (
             <button
@@ -145,7 +160,7 @@ export function ProfilePanel() {
         </div>
       </div>
 
-      {user ? (
+      {user && isEditingFields ? (
         <form onSubmit={handleSubmit}>
           <label>
             {t("profile.displayName")}
@@ -176,12 +191,12 @@ export function ProfilePanel() {
             {t("profile.save")}
           </button>
         </form>
-      ) : (
+      ) : !user ? (
         <div className="profile-panel__offline-hint">
           <UserRound size={15} aria-hidden="true" />
           <span>{t("profile.signInHint")}</span>
         </div>
-      )}
+      ) : null}
 
       {profileError ? <p className="auth-panel__error">{profileError}</p> : null}
       {message ? <p className="auth-panel__message">{message}</p> : null}

@@ -11,6 +11,7 @@ import type { CustomVenue } from "../types/venue";
 import { AuthPanel } from "./AuthPanel";
 import { BackupPanel } from "./BackupPanel";
 import { LanguageSwitcher } from "./LanguageSwitcher";
+import { ProfilePanel } from "./ProfilePanel";
 import { ThemeSwitcher } from "./ThemeSwitcher";
 import type { AppView } from "./Header";
 
@@ -118,6 +119,10 @@ export function MobileMenuDrawer({
             <X size={17} aria-hidden="true" />
           </button>
         </div>
+
+        <section className="mobile-drawer__section">
+          <ProfilePanel />
+        </section>
 
         <section className="mobile-drawer__section">
           <h2>

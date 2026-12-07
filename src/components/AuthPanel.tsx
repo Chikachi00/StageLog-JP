@@ -2,7 +2,6 @@ import { Cloud, KeyRound, LogOut, Mail, UserRound, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "../context/AuthContext";
-import { ProfilePanel } from "./ProfilePanel";
 
 type AuthAction = "google" | "magic-link" | "password-sign-in" | "password-sign-up" | "sign-out";
 
@@ -298,8 +297,6 @@ export function AuthPanel({
                   {isImportingLocalTickets ? t("auth.importing") : t("auth.importLocalTickets")}
                 </button>
               ) : null}
-
-              <ProfilePanel />
 
               <button className="ghost-button" type="button" disabled={isSubmitting} onClick={handleSignOut}>
                 <LogOut size={16} aria-hidden="true" />
