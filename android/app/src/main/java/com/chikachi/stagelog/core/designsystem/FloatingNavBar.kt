@@ -75,20 +75,20 @@ fun <T> FloatingPillNavBar(
         label = "floating-nav-alpha",
     )
 
-    val useGlass = advancedMaterialEnabled && hazeState != null
+    val useGlass = advancedMaterialEnabled && hazeState != null && alpha > 0.01f
     val pillShape = RoundedCornerShape(999.dp)
 
     val glassStyle = remember(colors.surface, colors.isDark) {
         HazeStyle(
             backgroundColor = colors.surface,
             tint = HazeTint(
-                color = colors.surface.copy(alpha = if (colors.isDark) 0.36f else 0.44f),
+                color = colors.surface.copy(alpha = if (colors.isDark) 0.42f else 0.50f),
             ),
             fallbackTint = HazeTint(
-                color = colors.surface.copy(alpha = if (colors.isDark) 0.62f else 0.72f),
+                color = colors.surface.copy(alpha = if (colors.isDark) 0.72f else 0.78f),
             ),
-            blurRadius = 20.dp,
-            noiseFactor = 0.12f,
+            blurRadius = 14.dp,
+            noiseFactor = 0f,
         )
     }
 

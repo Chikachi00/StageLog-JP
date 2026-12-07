@@ -19,6 +19,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.animation.SizeTransform
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -160,13 +161,6 @@ private fun StageLogRoot(
     insightsViewModel: InsightsViewModel = hiltViewModel(),
     settingsViewModel: SettingsViewModel = hiltViewModel(),
 ) {
-    val eventsState by eventsViewModel.uiState.collectAsStateWithLifecycle()
-    val editorState by editorViewModel.uiState.collectAsStateWithLifecycle()
-    val calendarState by calendarViewModel.uiState.collectAsStateWithLifecycle()
-    val ticketsState by ticketsViewModel.uiState.collectAsStateWithLifecycle()
-    val ticketEditorState by ticketsViewModel.editorState.collectAsStateWithLifecycle()
-    val exploreState by exploreViewModel.uiState.collectAsStateWithLifecycle()
-    val insightsState by insightsViewModel.uiState.collectAsStateWithLifecycle()
     val settingsState by settingsViewModel.uiState.collectAsStateWithLifecycle()
 
     var currentTab by rememberSaveable { mutableStateOf(MainTab.EVENTS) }
@@ -176,11 +170,20 @@ private fun StageLogRoot(
     var isSettingsOpen by rememberSaveable { mutableStateOf(false) }
     var posterFeedback by remember { mutableStateOf<String?>(null) }
     var clipboardCandidate by remember { mutableStateOf<ClipboardEventCandidate?>(null) }
+    var isClipboardImporting by remember { mutableStateOf(false) }
     var lastDismissedClipboardSig by rememberSaveable { mutableStateOf("") }
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val coroutineScope = rememberCoroutineScope()
+
+    val showSnackbar: (String) -> Unit = remember(snackbarHostState, coroutineScope) {
+        { msg ->
+            if (msg.isNotBlank()) {
+                coroutineScope.launch { snackbarHostState.showSnackbar(msg) }
+            }
+        }
+    }
 
     DisposableEffect(lifecycleOwner, lastDismissedClipboardSig) {
         val observer = LifecycleEventObserver { _, event ->
@@ -235,22 +238,6 @@ private fun StageLogRoot(
         }
     }
 
-    LaunchedEffect(eventsState.statusMessage) {
-        val msg = eventsState.statusMessage
-        if (!msg.isNullOrBlank()) {
-            snackbarHostState.showSnackbar(msg)
-            eventsViewModel.clearStatusMessage()
-        }
-    }
-
-    LaunchedEffect(ticketsState.statusMessage) {
-        val msg = ticketsState.statusMessage
-        if (!msg.isNullOrBlank()) {
-            snackbarHostState.showSnackbar(msg)
-            ticketsViewModel.clearStatusMessage()
-        }
-    }
-
     StageLogTheme(
         mode = settingsState.themeMode,
         dynamicColor = settingsState.dynamicColorEnabled,
@@ -267,48 +254,58 @@ private fun StageLogRoot(
         AnimatedContent(
             targetState = rootRoute,
             transitionSpec = {
-                if (targetState != RootRoute.SHELL) {
-                    (slideInVertically(tween(300, easing = FastOutSlowInEasing)) { it / 14 } + fadeIn(tween(240))) togetherWith
-                        fadeOut(tween(160))
+                val transition = if (targetState != RootRoute.SHELL) {
+                    (slideInVertically(tween(220, easing = FastOutSlowInEasing)) { it / 16 } + fadeIn(tween(180))) togetherWith
+                        fadeOut(tween(110))
                 } else {
-                    fadeIn(tween(220)) togetherWith
-                        (slideOutVertically(tween(220, easing = FastOutSlowInEasing)) { it / 16 } + fadeOut(tween(180)))
+                    fadeIn(tween(180)) togetherWith
+                        (slideOutVertically(tween(170, easing = FastOutSlowInEasing)) { it / 18 } + fadeOut(tween(130)))
                 }
+                transition using null
             },
             label = "root-route-transition",
         ) { route ->
             when (route) {
-                RootRoute.EDIT_EVENT -> EventEditorScreen(
-                    state = editorState,
-                    onBack = { isEditingEvent = false },
-                    onUpdateField = editorViewModel::updateField,
-                    onVenueQueryChange = editorViewModel::onVenueQueryChange,
-                    onSelectVenue = editorViewModel::selectBuiltInVenue,
-                    onSelectOnlineVenue = editorViewModel::selectOnlineVenue,
-                    onSave = {
-                        editorViewModel.save {
-                            isEditingEvent = false
-                        }
-                    },
-                )
+                RootRoute.EDIT_EVENT -> {
+                    val editorState by editorViewModel.uiState.collectAsStateWithLifecycle()
+                    EventEditorScreen(
+                        state = editorState,
+                        onBack = { isEditingEvent = false },
+                        onUpdateField = editorViewModel::updateField,
+                        onVenueQueryChange = editorViewModel::onVenueQueryChange,
+                        onSelectVenue = editorViewModel::selectBuiltInVenue,
+                        onSelectOnlineVenue = editorViewModel::selectOnlineVenue,
+                        onSave = {
+                            editorViewModel.save {
+                                isEditingEvent = false
+                            }
+                        },
+                    )
+                }
 
-                RootRoute.EDIT_TICKET -> TicketEditorScreen(
-                    state = ticketEditorState,
-                    onBack = { isEditingTicket = false },
-                    onUpdate = ticketsViewModel::updateEditor,
-                    onSave = {
-                        ticketsViewModel.saveEditor {
-                            isEditingTicket = false
-                        }
-                    },
-                )
+                RootRoute.EDIT_TICKET -> {
+                    val ticketEditorState by ticketsViewModel.editorState.collectAsStateWithLifecycle()
+                    TicketEditorScreen(
+                        state = ticketEditorState,
+                        onBack = { isEditingTicket = false },
+                        onUpdate = ticketsViewModel::updateEditor,
+                        onSave = {
+                            ticketsViewModel.saveEditor {
+                                isEditingTicket = false
+                            }
+                        },
+                    )
+                }
 
-                RootRoute.SHARE_POSTER -> SharePosterScreen(
-                    events = eventsState.allEvents,
-                    initialTheme = settingsState.themeMode,
-                    onBack = { isSharePosterOpen = false },
-                    onFeedback = { msg -> posterFeedback = msg },
-                )
+                RootRoute.SHARE_POSTER -> {
+                    val eventsState by eventsViewModel.uiState.collectAsStateWithLifecycle()
+                    SharePosterScreen(
+                        events = eventsState.allEvents,
+                        initialTheme = settingsState.themeMode,
+                        onBack = { isSharePosterOpen = false },
+                        onFeedback = { msg -> posterFeedback = msg },
+                    )
+                }
 
                 RootRoute.SETTINGS -> Scaffold(
                     containerColor = colors.canvas,
@@ -342,6 +339,7 @@ private fun StageLogRoot(
 
                 RootRoute.SHELL -> {
             var isChromeVisible by remember { mutableStateOf(true) }
+            var isTabTransitioning by remember { mutableStateOf(false) }
             val hazeState = remember { HazeState() }
             val navItems = remember {
                 MainTab.entries.map { FloatingNavItem(it, it.label, it.icon) }
@@ -349,28 +347,21 @@ private fun StageLogRoot(
             val nestedScrollConnection = remember {
                 object : NestedScrollConnection {
                     override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                        if (available.y < -12f) {
+                        if (available.y < -14f && isChromeVisible) {
                             isChromeVisible = false
-                        } else if (available.y > 8f) {
+                        } else if (available.y > 10f && !isChromeVisible) {
                             isChromeVisible = true
                         }
                         return Offset.Zero
                     }
                 }
             }
-            val fabScale by animateFloatAsState(
-                targetValue = if (isChromeVisible) 1f else 0.72f,
-                animationSpec = tween(220, easing = FastOutSlowInEasing),
-                label = "fab-scale",
-            )
-            val fabAlpha by animateFloatAsState(
-                targetValue = if (isChromeVisible) 1f else 0f,
-                animationSpec = tween(180, easing = FastOutSlowInEasing),
-                label = "fab-alpha",
-            )
 
             LaunchedEffect(currentTab) {
                 isChromeVisible = true
+                isTabTransitioning = true
+                delay(230L)
+                isTabTransitioning = false
             }
 
             Scaffold(
@@ -397,143 +388,179 @@ private fun StageLogRoot(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .haze(state = hazeState),
+                            .then(
+                                if (settingsState.advancedMaterialEnabled && isChromeVisible && !isTabTransitioning) {
+                                    Modifier.haze(state = hazeState)
+                                } else {
+                                    Modifier
+                                },
+                            ),
                     ) {
                         AnimatedContent(
                             targetState = currentTab,
                             transitionSpec = {
                                 val forward = targetState.ordinal >= initialState.ordinal
-                                (slideInHorizontally(tween(280, easing = FastOutSlowInEasing)) {
-                                    if (forward) it / 8 else -it / 8
-                                } + fadeIn(tween(220))) togetherWith
-                                    (slideOutHorizontally(tween(200, easing = FastOutSlowInEasing)) {
-                                        if (forward) -it / 12 else it / 12
-                                    } + fadeOut(tween(140)))
+                                val anim = (slideInHorizontally(tween(210, easing = FastOutSlowInEasing)) {
+                                    if (forward) it / 12 else -it / 12
+                                } + fadeIn(tween(180))) togetherWith
+                                    (slideOutHorizontally(tween(120, easing = FastOutSlowInEasing)) {
+                                        if (forward) -it / 16 else it / 16
+                                    } + fadeOut(tween(100)))
+                                anim using null
                             },
                             label = "main-tab-transition",
                         ) { tab ->
                             when (tab) {
-                            MainTab.EVENTS -> EventsScreen(
-                                state = eventsState,
-                                onSearchQueryChange = eventsViewModel::onSearchQueryChange,
-                                onYearSelected = eventsViewModel::onYearSelected,
-                                onDisplayModeChange = eventsViewModel::onDisplayModeChange,
-                                onAddEvent = {
-                                    editorViewModel.startNew()
-                                    isEditingEvent = true
-                                },
-                                onOpenSharePoster = { isSharePosterOpen = true },
-                                onEditEvent = { event ->
-                                    editorViewModel.startEditing(event)
-                                    isEditingEvent = true
-                                },
-                                onDeleteEvent = eventsViewModel::onDeleteEvent,
-                                onFetchWeather = eventsViewModel::onFetchWeather,
-                                onLoadSampleData = eventsViewModel::onLoadSampleData,
-                            )
-
-                            MainTab.CALENDAR -> CalendarScreen(
-                                state = calendarState,
-                                onPreviousMonth = calendarViewModel::previousMonth,
-                                onNextMonth = calendarViewModel::nextMonth,
-                                onJumpToToday = calendarViewModel::jumpToToday,
-                                onSelectDate = calendarViewModel::selectDate,
-                                onPreRecordDate = { date ->
-                                    editorViewModel.startNew()
-                                    editorViewModel.updateField { it.copy(date = date.toString()) }
-                                    isEditingEvent = true
-                                },
-                                onEditEvent = { event ->
-                                    editorViewModel.startEditing(event)
-                                    isEditingEvent = true
-                                },
-                                onImportUrl = { rawUrl, onDone ->
-                                    calendarViewModel.importFromUrl(rawUrl) { draft, venueId, lat, lon ->
-                                        onDone()
-                                        editorViewModel.startNew()
-                                        editorViewModel.updateField {
-                                            it.copy(
-                                                title = draft.title,
-                                                artist = draft.artist,
-                                                date = draft.date.ifBlank { it.date },
-                                                doorsOpenTime = draft.doorsOpenTime,
-                                                startTime = draft.startTime.ifBlank { it.startTime },
-                                                venueId = venueId,
-                                                venueName = draft.venueName,
-                                                city = draft.city,
-                                                latitude = lat,
-                                                longitude = lon,
-                                                notes = draft.notes,
-                                            )
+                                MainTab.EVENTS -> {
+                                    val eventsState by eventsViewModel.uiState.collectAsStateWithLifecycle()
+                                    LaunchedEffect(eventsState.statusMessage) {
+                                        val msg = eventsState.statusMessage
+                                        if (!msg.isNullOrBlank()) {
+                                            showSnackbar(msg)
+                                            eventsViewModel.clearStatusMessage()
                                         }
-                                        isEditingEvent = true
                                     }
-                                },
-                                onClearImportError = calendarViewModel::clearImportError,
-                            )
+                                    EventsScreen(
+                                        state = eventsState,
+                                        onSearchQueryChange = eventsViewModel::onSearchQueryChange,
+                                        onYearSelected = eventsViewModel::onYearSelected,
+                                        onDisplayModeChange = eventsViewModel::onDisplayModeChange,
+                                        onAddEvent = {
+                                            editorViewModel.startNew()
+                                            isEditingEvent = true
+                                        },
+                                        onOpenSharePoster = { isSharePosterOpen = true },
+                                        onEditEvent = { event ->
+                                            editorViewModel.startEditing(event)
+                                            isEditingEvent = true
+                                        },
+                                        onDeleteEvent = eventsViewModel::onDeleteEvent,
+                                        onFetchWeather = eventsViewModel::onFetchWeather,
+                                        onLoadSampleData = eventsViewModel::onLoadSampleData,
+                                    )
+                                }
 
-                            MainTab.TICKETS -> TicketsScreen(
-                                state = ticketsState,
-                                onStatusSelected = ticketsViewModel::onStatusFilterSelected,
-                                onAddTicket = {
-                                    ticketsViewModel.startNewTicket()
-                                    isEditingTicket = true
-                                },
-                                onAddRound = { group ->
-                                    ticketsViewModel.startAddRound(group)
-                                    isEditingTicket = true
-                                },
-                                onEditTicket = { ticket ->
-                                    ticketsViewModel.startEditing(ticket)
-                                    isEditingTicket = true
-                                },
-                                onDeleteTicket = ticketsViewModel::onDeleteTicket,
-                                onConvertToEvent = { ticket ->
-                                    editorViewModel.startNew()
-                                    editorViewModel.updateField {
-                                        it.copy(
-                                            title = ticket.eventTitle,
-                                            artist = ticket.artist,
-                                            date = ticket.eventDate.ifBlank { it.date },
-                                            venueId = ticket.venueId,
-                                            venueName = ticket.venueName,
-                                            city = ticket.city,
-                                            ticketType = ticket.ticketType.ifBlank { ticket.roundName },
-                                        )
+                                MainTab.CALENDAR -> {
+                                    val calendarState by calendarViewModel.uiState.collectAsStateWithLifecycle()
+                                    CalendarScreen(
+                                        state = calendarState,
+                                        onPreviousMonth = calendarViewModel::previousMonth,
+                                        onNextMonth = calendarViewModel::nextMonth,
+                                        onJumpToToday = calendarViewModel::jumpToToday,
+                                        onSelectDate = calendarViewModel::selectDate,
+                                        onPreRecordDate = { date ->
+                                            editorViewModel.startNew()
+                                            editorViewModel.updateField { it.copy(date = date.toString()) }
+                                            isEditingEvent = true
+                                        },
+                                        onEditEvent = { event ->
+                                            editorViewModel.startEditing(event)
+                                            isEditingEvent = true
+                                        },
+                                        onImportUrl = { rawUrl, onDone ->
+                                            calendarViewModel.importFromUrl(rawUrl) { draft, venueId, lat, lon ->
+                                                onDone()
+                                                editorViewModel.startNew()
+                                                editorViewModel.updateField {
+                                                    it.copy(
+                                                        title = draft.title,
+                                                        artist = draft.artist,
+                                                        date = draft.date.ifBlank { it.date },
+                                                        doorsOpenTime = draft.doorsOpenTime,
+                                                        startTime = draft.startTime.ifBlank { it.startTime },
+                                                        venueId = venueId,
+                                                        venueName = draft.venueName,
+                                                        city = draft.city,
+                                                        latitude = lat,
+                                                        longitude = lon,
+                                                        notes = draft.notes,
+                                                    )
+                                                }
+                                                isEditingEvent = true
+                                            }
+                                        },
+                                        onClearImportError = calendarViewModel::clearImportError,
+                                    )
+                                }
+
+                                MainTab.TICKETS -> {
+                                    val ticketsState by ticketsViewModel.uiState.collectAsStateWithLifecycle()
+                                    LaunchedEffect(ticketsState.statusMessage) {
+                                        val msg = ticketsState.statusMessage
+                                        if (!msg.isNullOrBlank()) {
+                                            showSnackbar(msg)
+                                            ticketsViewModel.clearStatusMessage()
+                                        }
                                     }
-                                    isEditingEvent = true
-                                },
-                                onLoadSampleTickets = ticketsViewModel::onLoadSampleTickets,
-                            )
+                                    TicketsScreen(
+                                        state = ticketsState,
+                                        onStatusSelected = ticketsViewModel::onStatusFilterSelected,
+                                        onAddTicket = {
+                                            ticketsViewModel.startNewTicket()
+                                            isEditingTicket = true
+                                        },
+                                        onAddRound = { group ->
+                                            ticketsViewModel.startAddRound(group)
+                                            isEditingTicket = true
+                                        },
+                                        onEditTicket = { ticket ->
+                                            ticketsViewModel.startEditing(ticket)
+                                            isEditingTicket = true
+                                        },
+                                        onDeleteTicket = ticketsViewModel::onDeleteTicket,
+                                        onConvertToEvent = { ticket ->
+                                            editorViewModel.startNew()
+                                            editorViewModel.updateField {
+                                                it.copy(
+                                                    title = ticket.eventTitle,
+                                                    artist = ticket.artist,
+                                                    date = ticket.eventDate.ifBlank { it.date },
+                                                    venueId = ticket.venueId,
+                                                    venueName = ticket.venueName,
+                                                    city = ticket.city,
+                                                    ticketType = ticket.ticketType.ifBlank { ticket.roundName },
+                                                )
+                                            }
+                                            isEditingEvent = true
+                                        },
+                                        onLoadSampleTickets = ticketsViewModel::onLoadSampleTickets,
+                                    )
+                                }
 
-                            MainTab.EXPLORE -> ExploreScreen(
-                                state = exploreState,
-                                onTabSelected = exploreViewModel::onTabSelected,
-                                onSearchQueryChange = exploreViewModel::onSearchQueryChange,
-                                onQuickAddAtBuiltInVenue = { venue ->
-                                    editorViewModel.startNew()
-                                    editorViewModel.selectBuiltInVenue(venue)
-                                    isEditingEvent = true
-                                },
-                                onQuickAddAtOnlineVenue = { place ->
-                                    editorViewModel.startNew()
-                                    editorViewModel.selectOnlineVenue(place)
-                                    isEditingEvent = true
-                                },
-                            )
+                                MainTab.EXPLORE -> {
+                                    val exploreState by exploreViewModel.uiState.collectAsStateWithLifecycle()
+                                    ExploreScreen(
+                                        state = exploreState,
+                                        onTabSelected = exploreViewModel::onTabSelected,
+                                        onSearchQueryChange = exploreViewModel::onSearchQueryChange,
+                                        onQuickAddAtBuiltInVenue = { venue ->
+                                            editorViewModel.startNew()
+                                            editorViewModel.selectBuiltInVenue(venue)
+                                            isEditingEvent = true
+                                        },
+                                        onQuickAddAtOnlineVenue = { place ->
+                                            editorViewModel.startNew()
+                                            editorViewModel.selectOnlineVenue(place)
+                                            isEditingEvent = true
+                                        },
+                                    )
+                                }
 
-                                MainTab.INSIGHTS -> InsightsScreen(
-                                    state = insightsState,
-                                    onTabSelected = insightsViewModel::onTabSelected,
-                                )
+                                MainTab.INSIGHTS -> {
+                                    val insightsState by insightsViewModel.uiState.collectAsStateWithLifecycle()
+                                    InsightsScreen(
+                                        state = insightsState,
+                                        onTabSelected = insightsViewModel::onTabSelected,
+                                    )
+                                }
                             }
                         }
                     }
 
                     if (currentTab == MainTab.EVENTS || currentTab == MainTab.TICKETS) {
-                        FloatingActionButton(
+                        AnimatedQuickAddFab(
+                            visible = isChromeVisible,
                             onClick = {
-                                if (!isChromeVisible) return@FloatingActionButton
                                 if (currentTab == MainTab.EVENTS) {
                                     editorViewModel.startNew()
                                     isEditingEvent = true
@@ -542,20 +569,10 @@ private fun StageLogRoot(
                                     isEditingTicket = true
                                 }
                             },
-                            containerColor = colors.accent,
-                            contentColor = colors.accentInk,
-                            shape = RoundedCornerShape(18.dp),
                             modifier = Modifier
                                 .align(Alignment.BottomEnd)
-                                .padding(end = 18.dp, bottom = 92.dp)
-                                .graphicsLayer {
-                                    scaleX = fabScale
-                                    scaleY = fabScale
-                                    alpha = fabAlpha
-                                },
-                        ) {
-                            Icon(Icons.Outlined.Add, contentDescription = "Add")
-                        }
+                                .padding(end = 18.dp, bottom = 92.dp),
+                        )
                     }
 
                     val activeCandidate = clipboardCandidate
@@ -615,9 +632,11 @@ private fun StageLogRoot(
                                     }
                                     Surface(
                                         onClick = {
-                                            if (calendarState.isImportingUrl) return@Surface
+                                            if (isClipboardImporting) return@Surface
+                                            isClipboardImporting = true
                                             lastDismissedClipboardSig = activeCandidate.signature
                                             calendarViewModel.importFromUrl(activeCandidate.rawInput) { draft, venueId, lat, lon ->
+                                                isClipboardImporting = false
                                                 clipboardCandidate = null
                                                 editorViewModel.startNew()
                                                 editorViewModel.updateField {
@@ -646,7 +665,7 @@ private fun StageLogRoot(
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(5.dp),
                                         ) {
-                                            if (calendarState.isImportingUrl) {
+                                            if (isClipboardImporting) {
                                                 CircularProgressIndicator(
                                                     modifier = Modifier.size(13.dp),
                                                     strokeWidth = 2.dp,
@@ -654,7 +673,7 @@ private fun StageLogRoot(
                                                 )
                                             }
                                             Text(
-                                                text = if (calendarState.isImportingUrl) "解析中" else "一键导入",
+                                                text = if (isClipboardImporting) "解析中" else "一键导入",
                                                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                                                 color = colors.accentInk,
                                             )
@@ -685,7 +704,7 @@ private fun StageLogRoot(
                         visible = isChromeVisible,
                         onSelect = { currentTab = it },
                         hazeState = hazeState,
-                        advancedMaterialEnabled = settingsState.advancedMaterialEnabled,
+                        advancedMaterialEnabled = settingsState.advancedMaterialEnabled && !isTabTransitioning,
                         modifier = Modifier.align(Alignment.BottomCenter),
                     )
                 }
@@ -732,6 +751,40 @@ private fun PhasePlaceholderScreen(
                 color = colors.muted,
                 modifier = Modifier.padding(16.dp),
             )
+        }
+    }
+}
+
+@Composable
+private fun AnimatedQuickAddFab(
+    visible: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalStageLogColors.current
+    val fabScale by animateFloatAsState(
+        targetValue = if (visible) 1f else 0.72f,
+        animationSpec = tween(200, easing = FastOutSlowInEasing),
+        label = "fab-scale",
+    )
+    val fabAlpha by animateFloatAsState(
+        targetValue = if (visible) 1f else 0f,
+        animationSpec = tween(160, easing = FastOutSlowInEasing),
+        label = "fab-alpha",
+    )
+    if (fabAlpha > 0.01f) {
+        FloatingActionButton(
+            onClick = { if (visible) onClick() },
+            containerColor = colors.accent,
+            contentColor = colors.accentInk,
+            shape = RoundedCornerShape(18.dp),
+            modifier = modifier.graphicsLayer {
+                scaleX = fabScale
+                scaleY = fabScale
+                alpha = fabAlpha
+            },
+        ) {
+            Icon(Icons.Outlined.Add, contentDescription = "Add")
         }
     }
 }

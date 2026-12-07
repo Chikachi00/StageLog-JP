@@ -271,6 +271,7 @@ fun EventsScreen(
             items(
                 items = state.filteredEvents,
                 key = { it.id },
+                contentType = { "ticket-stub-card" },
             ) { event ->
                 TicketStubCard(
                     event = event,
@@ -285,6 +286,7 @@ fun EventsScreen(
             items(
                 items = rows,
                 key = { pair -> pair.joinToString("-") { it.id } },
+                contentType = { "ticket-wall-row" },
             ) { pair ->
                 Row(
                     modifier = Modifier
