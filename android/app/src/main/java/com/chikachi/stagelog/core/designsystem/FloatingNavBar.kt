@@ -78,43 +78,42 @@ fun <T> FloatingPillNavBar(
     val useGlass = advancedMaterialEnabled && hazeState != null && alpha > 0.01f
     val pillShape = RoundedCornerShape(999.dp)
 
-    val glassStyle = remember(colors.surface, colors.isDark) {
+    val navOuterBase = if (colors.isDark) Color(0xFF1E1E22) else Color(0xFFF2F3F5)
+    val glassStyle = remember(navOuterBase, colors.isDark) {
         HazeStyle(
-            backgroundColor = colors.surface,
+            backgroundColor = navOuterBase,
             tint = HazeTint(
-                color = colors.surface.copy(alpha = if (colors.isDark) 0.42f else 0.50f),
+                color = navOuterBase.copy(alpha = if (colors.isDark) 0.56f else 0.72f),
             ),
             fallbackTint = HazeTint(
-                color = colors.surface.copy(alpha = if (colors.isDark) 0.72f else 0.78f),
+                color = navOuterBase.copy(alpha = if (colors.isDark) 0.84f else 0.90f),
             ),
             blurRadius = 14.dp,
             noiseFactor = 0f,
         )
     }
 
-    // HyperOS / Liquid Glass specular rim + inner top sheen
+    // Minimalist iOS-style frosted capsule border
     val borderStroke = if (useGlass) {
         BorderStroke(
-            width = 1.25.dp,
+            width = 0.85.dp,
             brush = Brush.verticalGradient(
                 colors = listOf(
-                    Color.White.copy(alpha = if (colors.isDark) 0.42f else 0.95f),
-                    Color.White.copy(alpha = if (colors.isDark) 0.10f else 0.35f),
-                    colors.accent.copy(alpha = if (colors.isDark) 0.22f else 0.16f),
+                    Color.White.copy(alpha = if (colors.isDark) 0.24f else 0.92f),
+                    Color.White.copy(alpha = if (colors.isDark) 0.08f else 0.45f),
+                    colors.line.copy(alpha = if (colors.isDark) 0.35f else 0.75f),
                 ),
             ),
         )
     } else {
-        BorderStroke(1.dp, colors.line)
+        BorderStroke(0.85.dp, colors.line)
     }
 
     val innerSheen = if (useGlass) {
         Brush.verticalGradient(
             colors = listOf(
-                Color.White.copy(alpha = if (colors.isDark) 0.16f else 0.55f),
-                Color.White.copy(alpha = if (colors.isDark) 0.03f else 0.12f),
+                Color.White.copy(alpha = if (colors.isDark) 0.08f else 0.36f),
                 Color.Transparent,
-                Color.White.copy(alpha = if (colors.isDark) 0.06f else 0.20f),
             ),
         )
     } else {
@@ -161,8 +160,9 @@ fun <T> FloatingPillNavBar(
             ) {
                 items.forEach { item ->
                     val isSelected = item.id == selectedId
+                    val activePillColor = if (colors.isDark) Color(0xFF2C2C32) else Color.White
                     val pillBg by animateColorAsState(
-                        targetValue = if (isSelected) colors.accentSoft else Color.Transparent,
+                        targetValue = if (isSelected) activePillColor else Color.Transparent,
                         animationSpec = tween(200),
                         label = "tab-bg",
                     )
@@ -172,7 +172,7 @@ fun <T> FloatingPillNavBar(
                         label = "tab-fg",
                     )
                     val itemScale by animateFloatAsState(
-                        targetValue = if (isSelected) 1.03f else 0.97f,
+                        targetValue = if (isSelected) 1.02f else 0.98f,
                         animationSpec = spring(
                             dampingRatio = Spring.DampingRatioMediumBouncy,
                             stiffness = Spring.StiffnessMedium,
@@ -198,10 +198,15 @@ fun <T> FloatingPillNavBar(
                             },
                         shape = pillShape,
                         color = pillBg,
-                        border = if (isSelected && useGlass) {
+                        shadowElevation = if (isSelected && !colors.isDark) 2.dp else 0.dp,
+                        border = if (isSelected) {
                             BorderStroke(
-                                width = 0.75.dp,
-                                color = Color.White.copy(alpha = if (colors.isDark) 0.18f else 0.78f),
+                                width = 0.5.dp,
+                                color = if (colors.isDark) {
+                                    Color.White.copy(alpha = 0.10f)
+                                } else {
+                                    Color(0x14000000)
+                                },
                             )
                         } else {
                             null

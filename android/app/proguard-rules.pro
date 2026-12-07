@@ -35,3 +35,7 @@
 -keep class * extends androidx.work.CoroutineWorker {
     public <init>(...);
 }
+
+# osmdroid native map
+-dontwarn org.osmdroid.**
+-keep class org.osmdroid.** { *; }

@@ -55,17 +55,9 @@ fun TicketStubCard(
             .clickable(onClick = onEdit),
         shape = RoundedCornerShape(16.dp),
         color = colors.surface,
-        border = BorderStroke(1.dp, colors.line),
+        border = BorderStroke(0.8.dp, colors.line),
     ) {
         Column {
-            // Top accent hairline + ticket category & date row
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(3.dp)
-                    .background(colors.accent),
-            )
-
             Column(
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),

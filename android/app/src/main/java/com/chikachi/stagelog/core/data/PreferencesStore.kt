@@ -22,6 +22,9 @@ class PreferencesStore @Inject constructor(
     private val dynamicColorKey = booleanPreferencesKey("dynamic_color_enabled")
     private val advancedMaterialKey = booleanPreferencesKey("advanced_material_enabled")
     private val languageKey = stringPreferencesKey("language_code")
+    private val profileNicknameKey = stringPreferencesKey("profile_nickname")
+    private val profileBioKey = stringPreferencesKey("profile_bio")
+    private val profileAvatarPathKey = stringPreferencesKey("profile_avatar_path")
 
     val themeMode: Flow<StageLogThemeMode> = context.settingsDataStore.data.map { prefs ->
         val raw = prefs[themeKey]
@@ -29,7 +32,7 @@ class PreferencesStore @Inject constructor(
     }
 
     val dynamicColorEnabled: Flow<Boolean> = context.settingsDataStore.data.map { prefs ->
-        prefs[dynamicColorKey] ?: true
+        prefs[dynamicColorKey] ?: false
     }
 
     val advancedMaterialEnabled: Flow<Boolean> = context.settingsDataStore.data.map { prefs ->
@@ -38,6 +41,18 @@ class PreferencesStore @Inject constructor(
 
     val languageCode: Flow<String> = context.settingsDataStore.data.map { prefs ->
         prefs[languageKey] ?: "zh"
+    }
+
+    val profileNickname: Flow<String> = context.settingsDataStore.data.map { prefs ->
+        prefs[profileNicknameKey]?.takeIf { it.isNotBlank() } ?: "StageLog 旅人"
+    }
+
+    val profileBio: Flow<String> = context.settingsDataStore.data.map { prefs ->
+        prefs[profileBioKey] ?: "这位旅人选择保持神秘"
+    }
+
+    val profileAvatarPath: Flow<String> = context.settingsDataStore.data.map { prefs ->
+        prefs[profileAvatarPathKey].orEmpty()
     }
 
     suspend fun setThemeMode(mode: StageLogThemeMode) {
@@ -54,5 +69,16 @@ class PreferencesStore @Inject constructor(
 
     suspend fun setLanguageCode(code: String) {
         context.settingsDataStore.edit { it[languageKey] = code }
+    }
+
+    suspend fun setProfile(nickname: String, bio: String) {
+        context.settingsDataStore.edit {
+            it[profileNicknameKey] = nickname.trim().ifBlank { "StageLog 旅人" }
+            it[profileBioKey] = bio.trim().ifBlank { "这位旅人选择保持神秘" }
+        }
+    }
+
+    suspend fun setProfileAvatarPath(path: String) {
+        context.settingsDataStore.edit { it[profileAvatarPathKey] = path }
     }
 }

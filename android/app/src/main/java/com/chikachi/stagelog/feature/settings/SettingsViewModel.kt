@@ -1,5 +1,7 @@
 package com.chikachi.stagelog.feature.settings
 
+import android.content.Context
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.chikachi.stagelog.core.data.PreferencesStore
@@ -9,19 +11,29 @@ import com.chikachi.stagelog.core.network.SupabaseService
 import com.chikachi.stagelog.core.repository.EventRepository
 import com.chikachi.stagelog.core.repository.TicketRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
 import javax.inject.Inject
 
 data class SettingsUiState(
-    val dynamicColorEnabled: Boolean = true,
+    val dynamicColorEnabled: Boolean = false,
     val advancedMaterialEnabled: Boolean = true,
     val themeMode: StageLogThemeMode = StageLogThemeMode.CLASSIC,
     val languageCode: String = "zh",
+    val profileNickname: String = "StageLog 旅人",
+    val profileBio: String = "这位旅人选择保持神秘",
+    val profileAvatarPath: String = "",
+    val totalEvents: Int = 0,
+    val uniqueArtists: Int = 0,
+    val uniqueVenues: Int = 0,
     val authState: AuthUserState = AuthUserState(isConfigured = false),
     val isBusy: Boolean = false,
     val message: String? = null,
@@ -29,6 +41,7 @@ data class SettingsUiState(
 
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
+    @ApplicationContext private val appContext: Context,
     private val preferencesStore: PreferencesStore,
     private val supabaseService: SupabaseService,
     private val eventRepository: EventRepository,
@@ -44,6 +57,18 @@ class SettingsViewModel @Inject constructor(
         val lang: String,
     )
 
+    private data class ProfilePrefs(
+        val nickname: String,
+        val bio: String,
+        val avatarPath: String,
+    )
+
+    private data class ProfileStats(
+        val totalEvents: Int,
+        val uniqueArtists: Int,
+        val uniqueVenues: Int,
+    )
+
     val uiState: StateFlow<SettingsUiState> = combine(
         combine(
             preferencesStore.dynamicColorEnabled,
@@ -53,18 +78,41 @@ class SettingsViewModel @Inject constructor(
         ) { dynamicColor, advancedMaterial, theme, lang ->
             AppearancePrefs(dynamicColor, advancedMaterial, theme, lang)
         },
-        supabaseService.authState,
-        isBusy,
-        message,
-    ) { prefs, auth, busy, msg ->
+        combine(
+            preferencesStore.profileNickname,
+            preferencesStore.profileBio,
+            preferencesStore.profileAvatarPath,
+        ) { nickname, bio, avatarPath ->
+            ProfilePrefs(nickname, bio, avatarPath)
+        },
+        combine(
+            eventRepository.events,
+            supabaseService.authState,
+            isBusy,
+            message,
+        ) { events, auth, busy, msg ->
+            val stats = ProfileStats(
+                totalEvents = events.size,
+                uniqueArtists = events.mapNotNull { it.artist.trim().takeIf(String::isNotBlank) }.toSet().size,
+                uniqueVenues = events.mapNotNull { it.venueName.trim().takeIf(String::isNotBlank) }.toSet().size,
+            )
+            Triple(stats, auth, busy to msg)
+        },
+    ) { prefs, profile, (stats, auth, busyMsg) ->
         SettingsUiState(
             dynamicColorEnabled = prefs.dynamicColor,
             advancedMaterialEnabled = prefs.advancedMaterial,
             themeMode = prefs.theme,
             languageCode = prefs.lang,
+            profileNickname = profile.nickname,
+            profileBio = profile.bio,
+            profileAvatarPath = profile.avatarPath,
+            totalEvents = stats.totalEvents,
+            uniqueArtists = stats.uniqueArtists,
+            uniqueVenues = stats.uniqueVenues,
             authState = auth,
-            isBusy = busy,
-            message = msg,
+            isBusy = busyMsg.first,
+            message = busyMsg.second,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -93,6 +141,38 @@ class SettingsViewModel @Inject constructor(
     fun setLanguageCode(code: String) {
         viewModelScope.launch {
             preferencesStore.setLanguageCode(code)
+        }
+    }
+
+    fun updateProfile(nickname: String, bio: String) {
+        viewModelScope.launch {
+            preferencesStore.setProfile(nickname, bio)
+            message.value = "个人资料已更新"
+        }
+    }
+
+    fun saveAvatarFromUri(uri: Uri) {
+        viewModelScope.launch {
+            val savedPath = withContext(Dispatchers.IO) {
+                runCatching {
+                    // Clean up previous avatar files
+                    appContext.filesDir.listFiles { file ->
+                        file.name.startsWith("profile_avatar_")
+                    }?.forEach { it.delete() }
+
+                    val dest = File(appContext.filesDir, "profile_avatar_${System.currentTimeMillis()}.jpg")
+                    appContext.contentResolver.openInputStream(uri)?.use { input ->
+                        dest.outputStream().use { output -> input.copyTo(output) }
+                    } ?: return@runCatching null
+                    dest.absolutePath
+                }.getOrNull()
+            }
+            if (savedPath != null) {
+                preferencesStore.setProfileAvatarPath(savedPath)
+                message.value = "头像已更新"
+            } else {
+                message.value = "头像读取失败，请重试"
+            }
         }
     }
 

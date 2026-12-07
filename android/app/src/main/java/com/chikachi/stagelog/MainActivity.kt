@@ -346,6 +346,8 @@ private fun StageLogRoot(
                         onToggleAdvancedMaterial = settingsViewModel::setAdvancedMaterialEnabled,
                         onSelectTheme = settingsViewModel::setThemeMode,
                         onSelectLanguage = settingsViewModel::setLanguageCode,
+                        onUpdateProfile = settingsViewModel::updateProfile,
+                        onPickAvatarUri = settingsViewModel::saveAvatarFromUri,
                         onSignIn = settingsViewModel::signIn,
                         onSyncNow = settingsViewModel::syncNow,
                         onSignOut = settingsViewModel::signOut,
@@ -355,7 +357,6 @@ private fun StageLogRoot(
 
                 RootRoute.SHELL -> {
             var isChromeVisible by remember { mutableStateOf(true) }
-            var isTabTransitioning by remember { mutableStateOf(false) }
             val hazeState = remember { HazeState() }
             val navItems = remember {
                 MainTab.entries.map { FloatingNavItem(it, it.label, it.icon) }
@@ -375,9 +376,6 @@ private fun StageLogRoot(
 
             LaunchedEffect(currentTab) {
                 isChromeVisible = true
-                isTabTransitioning = true
-                delay(230L)
-                isTabTransitioning = false
             }
 
             Scaffold(
@@ -405,7 +403,7 @@ private fun StageLogRoot(
                         modifier = Modifier
                             .fillMaxSize()
                             .then(
-                                if (settingsState.advancedMaterialEnabled && isChromeVisible && !isTabTransitioning) {
+                                if (settingsState.advancedMaterialEnabled && isChromeVisible) {
                                     Modifier.haze(state = hazeState)
                                 } else {
                                     Modifier
@@ -720,7 +718,7 @@ private fun StageLogRoot(
                         visible = isChromeVisible,
                         onSelect = { currentTab = it },
                         hazeState = hazeState,
-                        advancedMaterialEnabled = settingsState.advancedMaterialEnabled && !isTabTransitioning,
+                        advancedMaterialEnabled = settingsState.advancedMaterialEnabled,
                         modifier = Modifier.align(Alignment.BottomCenter),
                     )
                 }
@@ -815,61 +813,38 @@ private fun StageLogTopChrome(
         modifier = Modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(horizontal = 16.dp, vertical = 10.dp),
     ) {
-        Surface(
-            shape = RoundedCornerShape(9.dp),
-            color = colors.accent,
-            modifier = Modifier
-                .align(Alignment.CenterStart)
-                .size(28.dp),
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Text(
-                    text = "SL",
-                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
-                    color = colors.accentInk,
-                )
-            }
-        }
-
-        Surface(
-            shape = RoundedCornerShape(999.dp),
-            color = colors.surface.copy(alpha = 0.85f),
-            border = BorderStroke(0.5.dp, colors.line),
-            modifier = Modifier.align(Alignment.Center),
-        ) {
-            AnimatedContent(
-                targetState = title,
-                transitionSpec = {
-                    fadeIn(tween(180)) togetherWith fadeOut(tween(120))
-                },
-                label = "top-title-transition",
-            ) { currentTitle ->
-                Text(
-                    text = currentTitle,
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                    color = colors.ink,
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp),
-                )
-            }
+        AnimatedContent(
+            targetState = title,
+            transitionSpec = {
+                fadeIn(tween(180)) togetherWith fadeOut(tween(120))
+            },
+            label = "top-title-transition",
+            modifier = Modifier.align(Alignment.CenterStart),
+        ) { currentTitle ->
+            Text(
+                text = currentTitle,
+                style = MaterialTheme.typography.headlineSmall,
+                color = colors.ink,
+            )
         }
 
         Surface(
             onClick = onOpenSettings,
             shape = CircleShape,
-            color = colors.surface.copy(alpha = 0.88f),
-            border = BorderStroke(0.75.dp, colors.line),
+            color = colors.surfaceSubtle,
+            border = BorderStroke(0.5.dp, colors.line),
             modifier = Modifier
                 .align(Alignment.CenterEnd)
-                .size(34.dp),
+                .size(36.dp),
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(
                     imageVector = Icons.Outlined.Settings,
                     contentDescription = "Settings",
-                    tint = colors.muted,
-                    modifier = Modifier.size(18.dp),
+                    tint = colors.ink,
+                    modifier = Modifier.size(19.dp),
                 )
             }
         }

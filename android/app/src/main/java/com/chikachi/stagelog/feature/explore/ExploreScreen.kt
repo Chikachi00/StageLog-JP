@@ -1,5 +1,7 @@
 package com.chikachi.stagelog.feature.explore
 
+import android.graphics.drawable.GradientDrawable
+import android.view.MotionEvent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -34,18 +36,34 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import com.chikachi.stagelog.core.designsystem.LocalStageLogColors
 import com.chikachi.stagelog.core.designsystem.StageLogTheme
 import com.chikachi.stagelog.core.designsystem.StageLogThemeMode
 import com.chikachi.stagelog.core.model.BuiltInVenue
 import com.chikachi.stagelog.core.network.OnlineVenueResult
+import org.osmdroid.config.Configuration
+import org.osmdroid.tileprovider.tilesource.XYTileSource
+import org.osmdroid.util.BoundingBox
+import org.osmdroid.util.GeoPoint
+import org.osmdroid.views.MapView
+import org.osmdroid.views.overlay.Marker
+import java.io.File
 
 @Composable
 fun ExploreScreen(
@@ -57,6 +75,7 @@ fun ExploreScreen(
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalStageLogColors.current
+    var focusedPin by remember { mutableStateOf<FootprintPin?>(null) }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -120,12 +139,53 @@ fun ExploreScreen(
                             )
                         }
 
-                        FootprintRadarCanvas(
+                        FootprintInteractiveMap(
                             pins = state.pins,
+                            focusedPin = focusedPin,
+                            onSelectPin = { focusedPin = it },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(210.dp),
+                                .height(290.dp),
                         )
+
+                        focusedPin?.let { selected ->
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = colors.surfaceSubtle,
+                                border = BorderStroke(1.dp, colors.accent.copy(alpha = 0.35f)),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = selected.venueName,
+                                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                                            color = colors.ink,
+                                        )
+                                        Text(
+                                            text = "${selected.city}, ${selected.country}",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = colors.muted,
+                                        )
+                                    }
+                                    Surface(
+                                        shape = RoundedCornerShape(999.dp),
+                                        color = colors.accentSoft,
+                                    ) {
+                                        Text(
+                                            text = "${selected.visitCount} 场",
+                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                            color = colors.accent,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        }
 
                         if (state.unlockedCities.isNotEmpty()) {
                             Row(
@@ -170,12 +230,16 @@ fun ExploreScreen(
                     }
                 }
             } else {
-                items(state.pins, key = { it.venueId }) { pin ->
+                items(state.pins, key = { it.venueId }, contentType = { "footprint-pin" }) { pin ->
                     Surface(
+                        onClick = { focusedPin = pin },
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(14.dp),
                         color = colors.surface,
-                        border = BorderStroke(1.dp, colors.line),
+                        border = BorderStroke(
+                            width = 1.dp,
+                            color = if (focusedPin?.venueId == pin.venueId) colors.accent else colors.line,
+                        ),
                     ) {
                         Row(
                             modifier = Modifier
@@ -343,6 +407,151 @@ fun ExploreScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun FootprintInteractiveMap(
+    pins: List<FootprintPin>,
+    focusedPin: FootprintPin?,
+    onSelectPin: (FootprintPin) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (LocalInspectionMode.current) {
+        FootprintRadarCanvas(pins = pins, modifier = modifier)
+        return
+    }
+
+    val context = LocalContext.current
+    val colors = LocalStageLogColors.current
+    val isDark = colors.isDark
+    val accentArgb = colors.accent.toArgb()
+    val strokeArgb = colors.surface.toArgb()
+
+    val tileSource = remember(isDark) {
+        if (isDark) {
+            XYTileSource(
+                "CartoDarkMatter",
+                0,
+                19,
+                256,
+                ".png",
+                arrayOf(
+                    "https://a.basemaps.cartocdn.com/dark_all/",
+                    "https://b.basemaps.cartocdn.com/dark_all/",
+                    "https://c.basemaps.cartocdn.com/dark_all/",
+                ),
+                "© OpenStreetMap contributors © CARTO",
+            )
+        } else {
+            XYTileSource(
+                "CartoVoyager",
+                0,
+                19,
+                256,
+                ".png",
+                arrayOf(
+                    "https://a.basemaps.cartocdn.com/rastertiles/voyager/",
+                    "https://b.basemaps.cartocdn.com/rastertiles/voyager/",
+                    "https://c.basemaps.cartocdn.com/rastertiles/voyager/",
+                ),
+                "© OpenStreetMap contributors © CARTO",
+            )
+        }
+    }
+
+    val mapView = remember {
+        Configuration.getInstance().apply {
+            userAgentValue = "StageLogJP/2.0 (Android)"
+            osmdroidBasePath = File(context.cacheDir, "osmdroid")
+            osmdroidTileCache = File(context.cacheDir, "osmdroid/tiles")
+        }
+        MapView(context).apply {
+            setMultiTouchControls(true)
+            isTilesScaledToDpi = true
+            minZoomLevel = 3.0
+            maxZoomLevel = 18.0
+            controller.setZoom(5.6)
+            controller.setCenter(GeoPoint(35.6812, 139.7671))
+            setOnTouchListener { view, event ->
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE ->
+                        view.parent?.requestDisallowInterceptTouchEvent(true)
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL ->
+                        view.parent?.requestDisallowInterceptTouchEvent(false)
+                }
+                false
+            }
+        }
+    }
+
+    DisposableEffect(mapView) {
+        mapView.onResume()
+        onDispose {
+            mapView.onPause()
+            mapView.onDetach()
+        }
+    }
+
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(colors.surfaceSubtle),
+    ) {
+        AndroidView(
+            factory = { mapView },
+            update = { mv ->
+                if (mv.tileProvider.tileSource.name() != tileSource.name()) {
+                    mv.setTileSource(tileSource)
+                }
+                mv.overlays.clear()
+                val density = context.resources.displayMetrics.density
+                pins.forEach { pin ->
+                    val sizePx = ((16 + pin.visitCount.coerceAtMost(6) * 2) * density).toInt()
+                    val pinDrawable = GradientDrawable().apply {
+                        shape = GradientDrawable.OVAL
+                        setColor(accentArgb)
+                        setStroke((2.5f * density).toInt(), strokeArgb)
+                        setSize(sizePx, sizePx)
+                    }
+                    val marker = Marker(mv).apply {
+                        position = GeoPoint(pin.latitude, pin.longitude)
+                        title = pin.venueName
+                        snippet = "${pin.city} · ${pin.visitCount} 场"
+                        icon = pinDrawable
+                        setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
+                        setOnMarkerClickListener { _, _ ->
+                            onSelectPin(pin)
+                            true
+                        }
+                    }
+                    mv.overlays.add(marker)
+                }
+
+                when {
+                    focusedPin != null -> {
+                        mv.controller.animateTo(GeoPoint(focusedPin.latitude, focusedPin.longitude), 13.5, 400L)
+                    }
+                    pins.size == 1 -> {
+                        mv.controller.setZoom(12.5)
+                        mv.controller.setCenter(GeoPoint(pins.first().latitude, pins.first().longitude))
+                    }
+                    pins.size > 1 -> {
+                        val north = pins.maxOf { it.latitude } + 0.6
+                        val south = pins.minOf { it.latitude } - 0.6
+                        val east = pins.maxOf { it.longitude } + 0.6
+                        val west = pins.minOf { it.longitude } - 0.6
+                        mv.post {
+                            runCatching {
+                                mv.zoomToBoundingBox(BoundingBox(north, east, south, west), false, (32 * density).toInt())
+                            }
+                        }
+                    }
+                }
+                mv.invalidate()
+            },
+            modifier = Modifier.fillMaxSize(),
+        )
     }
 }
 

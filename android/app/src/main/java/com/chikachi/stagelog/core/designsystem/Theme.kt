@@ -41,14 +41,14 @@ data class StageLogExtendedColors(
 )
 
 private val ClassicColors = StageLogExtendedColors(
-    canvas = Color(0xFFF7F6F2),
+    canvas = Color(0xFFFFFFFF),
     surface = Color(0xFFFFFFFF),
-    surfaceSubtle = Color(0xFFF1EFE9),
-    ink = Color(0xFF1C1917),
-    muted = Color(0xFF57534E),
-    line = Color(0xFFE4E1D8),
-    accent = Color(0xFFC84B31),
-    accentSoft = Color(0x1AC84B31),
+    surfaceSubtle = Color(0xFFF4F5F7),
+    ink = Color(0xFF18181B),
+    muted = Color(0xFF71717A),
+    line = Color(0xFFECECEE),
+    accent = Color(0xFFE04B6E),
+    accentSoft = Color(0x14E04B6E),
     accentInk = Color(0xFFFFFFFF),
     isDark = false,
 )
