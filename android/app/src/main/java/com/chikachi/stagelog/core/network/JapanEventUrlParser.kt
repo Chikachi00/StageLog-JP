@@ -28,13 +28,28 @@ data class ImportedEventDraft(
     val notes: String,
 )
 
+data class ClipboardEventCandidate(
+    val rawInput: String,
+    val sourceLabel: String,
+    val previewText: String,
+    val isUrl: Boolean,
+    val signature: String,
+)
+
 @Singleton
 class JapanEventUrlParser @Inject constructor(
     private val httpClient: HttpClient,
     private val json: Json,
 ) {
     suspend fun importFromUrl(rawInput: String): Result<ImportedEventDraft> = runCatching {
-        val url = extractFirstUrl(rawInput) ?: error("未检测到有效链接，请粘贴 http:// 或 https:// 活动网址")
+        val trimmed = rawInput.trim()
+        if (trimmed.isBlank()) {
+            error("请粘贴活动链接或包含日期/时间/会场的活动文字")
+        }
+        val url = extractFirstUrl(trimmed)
+        if (url == null) {
+            return@runCatching parsePlainText(trimmed)
+        }
         val html = httpClient.get(url) {
             header("User-Agent", "Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36")
             header("Accept-Language", "ja,zh-CN;q=0.9,en;q=0.8")
@@ -192,6 +207,53 @@ class JapanEventUrlParser @Inject constructor(
         else -> "Event Web"
     }
 
+    private fun parsePlainText(rawText: String): ImportedEventDraft {
+        val normalized = rawText.replace("\r", "")
+        val lines = normalized.lines().map { it.trim() }.filter { it.isNotBlank() }
+
+        val jpDate = Regex("""(20\d{2})[/年.-]\s*(\d{1,2})[/月.-]\s*(\d{1,2})""").find(normalized)
+        val date = if (jpDate != null) {
+            val y = jpDate.groupValues[1]
+            val m = jpDate.groupValues[2].padStart(2, '0')
+            val d = jpDate.groupValues[3].padStart(2, '0')
+            "$y-$m-$d"
+        } else {
+            ""
+        }
+
+        val doorsOpen = Regex("""(?:開場|OPEN|Open)\s*[:：]?\s*(\d{1,2}:\d{2})""")
+            .find(normalized)?.groupValues?.get(1)?.let(::padHour).orEmpty()
+        val startTime = Regex("""(?:開演|START|Start)\s*[:：]?\s*(\d{1,2}:\d{2})""")
+            .find(normalized)?.groupValues?.get(1)?.let(::padHour).orEmpty()
+        val venueName = Regex("""(?:会場|場所|開催場所|Venue|Place)\s*[:：]\s*([^\n\r。|｜]{2,60})""", RegexOption.IGNORE_CASE)
+            .find(normalized)?.groupValues?.get(1)?.trim().orEmpty()
+        val artist = Regex("""(?:出演(?:者)?|アーティスト|Artist)\s*[:：]\s*([^\n\r。]{2,60})""", RegexOption.IGNORE_CASE)
+            .find(normalized)?.groupValues?.get(1)?.trim().orEmpty()
+
+        val firstTitle = lines.firstOrNull { !it.startsWith("http", ignoreCase = true) && it.length >= 3 }.orEmpty()
+        if (firstTitle.isBlank() && date.isBlank() && venueName.isBlank()) {
+            error("未能从文本中识别出日期、标题或会场，请补充后再试")
+        }
+
+        return ImportedEventDraft(
+            sourceUrl = "",
+            sourceSite = "剪贴板文本",
+            title = cleanSiteSuffix(firstTitle).ifBlank { "Imported Live Event" },
+            artist = artist,
+            date = date,
+            doorsOpenTime = doorsOpen,
+            startTime = startTime,
+            venueName = venueName,
+            city = "",
+            notes = "",
+        )
+    }
+
+    private fun padHour(hhmm: String): String {
+        val parts = hhmm.split(":")
+        return if (parts.size == 2) "${parts[0].padStart(2, '0')}:${parts[1]}" else hhmm
+    }
+
     private fun decodeHtmlEntities(input: String): String = input
         .replace("&amp;", "&")
         .replace("&lt;", "<")
@@ -201,7 +263,52 @@ class JapanEventUrlParser @Inject constructor(
         .replace("&nbsp;", " ")
 
     companion object {
+        private val SUPPORTED_EVENT_DOMAINS = listOf(
+            "eventernote.com" to "Eventernote",
+            "livepocket.jp" to "LivePocket",
+            "zaiko.io" to "ZAIKO",
+            "eplus.jp" to "e+",
+            "pia.jp" to "チケットぴあ",
+            "l-tike.com" to "L-tike",
+        )
+
         fun extractFirstUrl(text: String): String? =
-            Regex("""https?://[^\s<>"']+""").find(text)?.value
+            Regex("""https?://[^\s<>"']+""").find(text)?.value?.trimEnd(')', ',', '.', ';', '!', '?')
+
+        fun detectClipboardCandidate(rawText: String): ClipboardEventCandidate? {
+            val trimmed = rawText.trim()
+            if (trimmed.length < 8 || trimmed.length > 4000) return null
+
+            val url = extractFirstUrl(trimmed)
+            if (url != null) {
+                val matchedSite = SUPPORTED_EVENT_DOMAINS.firstOrNull { (domain, _) ->
+                    url.contains(domain, ignoreCase = true)
+                } ?: return null
+
+                val compactPreview = url.removePrefix("https://").removePrefix("http://").take(46)
+                return ClipboardEventCandidate(
+                    rawInput = url,
+                    sourceLabel = matchedSite.second,
+                    previewText = compactPreview,
+                    isUrl = true,
+                    signature = url,
+                )
+            }
+
+            // Fallback: detect copied Japanese Live event text (must have a 202x date + live schedule keywords)
+            val hasDate = Regex("""20\d{2}[/年.-]\s*\d{1,2}[/月.-]\s*\d{1,2}""").containsMatchIn(trimmed)
+            val hasLiveKeyword = Regex("""開場|開演|会場|開催場所|OPEN\s*\d|START\s*\d""", RegexOption.IGNORE_CASE)
+                .containsMatchIn(trimmed)
+            if (!hasDate || !hasLiveKeyword) return null
+
+            val firstLine = trimmed.lines().firstOrNull { it.trim().length >= 3 }?.trim().orEmpty().take(38)
+            return ClipboardEventCandidate(
+                rawInput = trimmed,
+                sourceLabel = "活动文本",
+                previewText = firstLine.ifBlank { "已检测到含日期与场次的活动信息" },
+                isUrl = false,
+                signature = trimmed.hashCode().toString(),
+            )
+        }
     }
 }

@@ -23,6 +23,7 @@ import { MobileMenuDrawer } from "./MobileMenuDrawer";
 
 export type AppView =
   | "events"
+  | "calendar"
   | "timeline"
   | "footprint"
   | "venues"
@@ -65,7 +66,13 @@ interface PrimaryNavItem {
 
 const primaryNavItems: PrimaryNavItem[] = [
   { id: "events", targetView: "events", matchViews: ["events"], labelKey: "nav.events", icon: Ticket },
-  { id: "timeline", targetView: "timeline", matchViews: ["timeline"], labelKey: "nav.timeline", icon: CalendarDays },
+  {
+    id: "calendar",
+    targetView: "calendar",
+    matchViews: ["calendar", "timeline"],
+    labelKey: "nav.calendar",
+    icon: CalendarDays,
+  },
   {
     id: "explore",
     targetView: "footprint",
@@ -156,11 +163,13 @@ export function Header({
   const currentViewLabel =
     activeView === "add"
       ? t("nav.add")
-      : activeView === "venues"
-        ? t("nav.venues")
-        : activeView === "analytics"
-          ? t("nav.analytics")
-          : t(activeNavItem?.labelKey ?? "nav.events");
+      : activeView === "timeline"
+        ? t("nav.timeline")
+        : activeView === "venues"
+          ? t("nav.venues")
+          : activeView === "analytics"
+            ? t("nav.analytics")
+            : t(activeNavItem?.labelKey ?? "nav.events");
 
   const openDrawer = (trigger: HTMLButtonElement | null) => {
     drawerTriggerRef.current = trigger;

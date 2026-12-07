@@ -1,13 +1,20 @@
 package com.chikachi.stagelog
 
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -27,9 +34,12 @@ import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ConfirmationNumber
+import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
@@ -43,10 +53,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -57,10 +69,15 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.chikachi.stagelog.core.designsystem.FloatingNavItem
 import com.chikachi.stagelog.core.designsystem.FloatingPillNavBar
@@ -68,6 +85,7 @@ import com.chikachi.stagelog.core.designsystem.LocalStageLogColors
 import com.chikachi.stagelog.core.designsystem.StageLogTheme
 import com.chikachi.stagelog.core.designsystem.StageLogThemeMode
 import com.chikachi.stagelog.core.model.SampleEvents
+import com.chikachi.stagelog.core.network.ClipboardEventCandidate
 import com.chikachi.stagelog.core.network.JapanEventUrlParser
 import com.chikachi.stagelog.feature.calendar.CalendarScreen
 import com.chikachi.stagelog.feature.calendar.CalendarViewModel
@@ -89,6 +107,8 @@ import com.chikachi.stagelog.feature.tickets.TicketsViewModel
 import dagger.hilt.android.AndroidEntryPoint
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.haze
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private enum class MainTab(val label: String, val icon: ImageVector) {
     EVENTS("参战记录", Icons.Outlined.ConfirmationNumber),
@@ -143,7 +163,32 @@ private fun StageLogRoot(
     var isSharePosterOpen by rememberSaveable { mutableStateOf(false) }
     var isSettingsOpen by rememberSaveable { mutableStateOf(false) }
     var posterFeedback by remember { mutableStateOf<String?>(null) }
+    var clipboardCandidate by remember { mutableStateOf<ClipboardEventCandidate?>(null) }
+    var lastDismissedClipboardSig by rememberSaveable { mutableStateOf("") }
     val snackbarHostState = remember { SnackbarHostState() }
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val coroutineScope = rememberCoroutineScope()
+
+    DisposableEffect(lifecycleOwner, lastDismissedClipboardSig) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                coroutineScope.launch {
+                    delay(180L)
+                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                    val clipText = clipboard?.primaryClip?.takeIf { it.itemCount > 0 }
+                        ?.getItemAt(0)?.coerceToText(context)?.toString()
+                        .orEmpty()
+                    val candidate = JapanEventUrlParser.detectClipboardCandidate(clipText)
+                    if (candidate != null && candidate.signature != lastDismissedClipboardSig) {
+                        clipboardCandidate = candidate
+                    }
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     LaunchedEffect(initialSharedUrl) {
         if (!initialSharedUrl.isNullOrBlank()) {
@@ -460,6 +505,127 @@ private fun StageLogRoot(
                                 },
                         ) {
                             Icon(Icons.Outlined.Add, contentDescription = "Add")
+                        }
+                    }
+
+                    val activeCandidate = clipboardCandidate
+                    AnimatedVisibility(
+                        visible = activeCandidate != null,
+                        enter = slideInVertically(initialOffsetY = { it / 2 }) + fadeIn(tween(180)),
+                        exit = slideOutVertically(targetOffsetY = { it / 2 }) + fadeOut(tween(150)),
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(start = 16.dp, end = 16.dp, bottom = 96.dp),
+                    ) {
+                        if (activeCandidate != null) {
+                            Surface(
+                                shape = RoundedCornerShape(18.dp),
+                                color = colors.surface,
+                                border = BorderStroke(1.dp, colors.accent.copy(alpha = 0.45f)),
+                                shadowElevation = 6.dp,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = colors.accentSoft,
+                                        modifier = Modifier.size(34.dp),
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.Link,
+                                                contentDescription = null,
+                                                tint = colors.accent,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                        }
+                                    }
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                                    ) {
+                                        Text(
+                                            text = "检测到 ${activeCandidate.sourceLabel} 活动",
+                                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                            color = colors.ink,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            text = activeCandidate.previewText,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = colors.muted,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    Surface(
+                                        onClick = {
+                                            if (calendarState.isImportingUrl) return@Surface
+                                            lastDismissedClipboardSig = activeCandidate.signature
+                                            calendarViewModel.importFromUrl(activeCandidate.rawInput) { draft, venueId, lat, lon ->
+                                                clipboardCandidate = null
+                                                editorViewModel.startNew()
+                                                editorViewModel.updateField {
+                                                    it.copy(
+                                                        title = draft.title,
+                                                        artist = draft.artist,
+                                                        date = draft.date.ifBlank { it.date },
+                                                        doorsOpenTime = draft.doorsOpenTime,
+                                                        startTime = draft.startTime.ifBlank { it.startTime },
+                                                        venueId = venueId,
+                                                        venueName = draft.venueName,
+                                                        city = draft.city,
+                                                        latitude = lat,
+                                                        longitude = lon,
+                                                        notes = draft.notes,
+                                                    )
+                                                }
+                                                isEditingEvent = true
+                                            }
+                                        },
+                                        shape = RoundedCornerShape(999.dp),
+                                        color = colors.accent,
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                        ) {
+                                            if (calendarState.isImportingUrl) {
+                                                CircularProgressIndicator(
+                                                    modifier = Modifier.size(13.dp),
+                                                    strokeWidth = 2.dp,
+                                                    color = colors.accentInk,
+                                                )
+                                            }
+                                            Text(
+                                                text = if (calendarState.isImportingUrl) "解析中" else "一键导入",
+                                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                                color = colors.accentInk,
+                                            )
+                                        }
+                                    }
+                                    IconButton(
+                                        onClick = {
+                                            lastDismissedClipboardSig = activeCandidate.signature
+                                            clipboardCandidate = null
+                                        },
+                                        modifier = Modifier.size(28.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Close,
+                                            contentDescription = "Dismiss",
+                                            tint = colors.muted,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
 

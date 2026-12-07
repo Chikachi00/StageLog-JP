@@ -2,6 +2,7 @@ import type { AppView } from "../components/Header";
 
 const VALID_VIEWS = new Set<AppView>([
   "events",
+  "calendar",
   "timeline",
   "footprint",
   "venues",

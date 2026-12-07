@@ -11,7 +11,13 @@ const mobileNavItems: Array<{
   icon: LucideIcon;
 }> = [
   { id: "events", targetView: "events", matchViews: ["events"], labelKey: "nav.events", icon: Ticket },
-  { id: "timeline", targetView: "timeline", matchViews: ["timeline"], labelKey: "nav.timeline", icon: CalendarDays },
+  {
+    id: "calendar",
+    targetView: "calendar",
+    matchViews: ["calendar", "timeline"],
+    labelKey: "nav.calendar",
+    icon: CalendarDays,
+  },
   {
     id: "explore",
     targetView: "footprint",

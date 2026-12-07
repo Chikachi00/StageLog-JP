@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { BarChart3, LineChart, Map, MapPinned, Sparkles } from "lucide-react";
+import { BarChart3, CalendarDays, Clock3, LineChart, Map, MapPinned, Sparkles } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { EventList } from "./components/EventList";
 import { FilterBar } from "./components/FilterBar";
@@ -29,6 +29,9 @@ const Statistics = lazy(() =>
 );
 const TicketManager = lazy(() =>
   import("./components/TicketManager").then((m) => ({ default: m.TicketManager })),
+);
+const CalendarView = lazy(() =>
+  import("./components/CalendarView").then((m) => ({ default: m.CalendarView })),
 );
 const Timeline = lazy(() =>
   import("./components/Timeline").then((m) => ({ default: m.Timeline })),
@@ -1247,6 +1250,40 @@ function App() {
     setNotice("");
   };
 
+  const handlePreRecordDate = (date: string) => {
+    clearDraft(getEventDraftKey());
+    setEditingEvent(null);
+    setEditingEventId(null);
+    setEventFormPreset({ date });
+    setEventFormSession({
+      version: 1,
+      mode: "new",
+      currentView: "add",
+      openedAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    });
+    setEventFormFocusRequestId((current) => current + 1);
+    setActiveView("add");
+    setNotice("");
+  };
+
+  const handleImportEventPreset = (preset: EventFormPreset, sourceLabel: string) => {
+    clearDraft(getEventDraftKey());
+    setEditingEvent(null);
+    setEditingEventId(null);
+    setEventFormPreset(preset);
+    setEventFormSession({
+      version: 1,
+      mode: "new",
+      currentView: "add",
+      openedAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    });
+    setEventFormFocusRequestId((current) => current + 1);
+    setActiveView("add");
+    setNotice(t("calendar.importSuccessNotice", { source: sourceLabel }));
+  };
+
   const handleImportLocalDataToCloud = async () => {
     if (!isCloudMode || !user) {
       return;
@@ -1826,10 +1863,35 @@ function App() {
             </>
           ) : null}
 
-          {activeView === "timeline" ? (
-            <Suspense fallback={<ViewSkeleton variant="panel" label={t("nav.timeline")} />}>
-              <Timeline events={events} onEdit={handleEdit} />
-            </Suspense>
+          {activeView === "calendar" || activeView === "timeline" ? (
+            <>
+              <SubViewTabs
+                activeId={activeView}
+                ariaLabel={t("nav.calendar")}
+                items={[
+                  { id: "calendar", label: t("nav.calendar"), icon: CalendarDays },
+                  { id: "timeline", label: t("nav.timeline"), icon: Clock3 },
+                ]}
+                onChange={(nextTab) => handleNavigate(nextTab)}
+              />
+              {activeView === "calendar" ? (
+                <Suspense fallback={<ViewSkeleton variant="panel" label={t("nav.calendar")} />}>
+                  <CalendarView
+                    customVenues={customVenues}
+                    events={events}
+                    ticketApplications={ticketApplications}
+                    venues={venues}
+                    onEditEvent={handleEdit}
+                    onImportEventPreset={handleImportEventPreset}
+                    onPreRecordDate={handlePreRecordDate}
+                  />
+                </Suspense>
+              ) : (
+                <Suspense fallback={<ViewSkeleton variant="panel" label={t("nav.timeline")} />}>
+                  <Timeline events={events} onEdit={handleEdit} />
+                </Suspense>
+              )}
+            </>
           ) : null}
 
           {activeView === "footprint" || activeView === "venues" ? (
