@@ -1,9 +1,5 @@
 package com.chikachi.stagelog.feature.settings
 
-import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -21,15 +17,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.PhotoCamera
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -47,18 +38,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import coil3.compose.AsyncImage
 import com.chikachi.stagelog.core.designsystem.LocalStageLogColors
 import com.chikachi.stagelog.core.designsystem.StageLogTheme
 import com.chikachi.stagelog.core.designsystem.StageLogThemeMode
 import com.chikachi.stagelog.core.network.AuthUserState
-import java.io.File
 
 @Composable
 fun SettingsScreen(
@@ -67,8 +54,7 @@ fun SettingsScreen(
     onToggleAdvancedMaterial: (Boolean) -> Unit = {},
     onSelectTheme: (StageLogThemeMode) -> Unit,
     onSelectLanguage: (String) -> Unit,
-    onUpdateProfile: (String, String) -> Unit = { _, _ -> },
-    onPickAvatarUri: (Uri) -> Unit = {},
+    onSignInWithGoogle: () -> Unit = {},
     onSignIn: (String, String) -> Unit,
     onSyncNow: () -> Unit,
     onSignOut: () -> Unit,
@@ -77,68 +63,7 @@ fun SettingsScreen(
     val colors = LocalStageLogColors.current
     var email by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
-    var showProfileDialog by rememberSaveable { mutableStateOf(false) }
-    var draftNickname by rememberSaveable(state.profileNickname) { mutableStateOf(state.profileNickname) }
-    var draftBio by rememberSaveable(state.profileBio) { mutableStateOf(state.profileBio) }
-
-    val avatarPickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickVisualMedia(),
-    ) { uri ->
-        if (uri != null) {
-            onPickAvatarUri(uri)
-        }
-    }
-
-    if (showProfileDialog) {
-        AlertDialog(
-            onDismissRequest = { showProfileDialog = false },
-            containerColor = colors.surface,
-            title = {
-                Text(
-                    text = "编辑个人资料",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = colors.ink,
-                )
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(
-                        value = draftNickname,
-                        onValueChange = { draftNickname = it },
-                        label = { Text("昵称") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    OutlinedTextField(
-                        value = draftBio,
-                        onValueChange = { draftBio = it },
-                        label = { Text("个性签名") },
-                        maxLines = 2,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        onUpdateProfile(draftNickname, draftBio)
-                        showProfileDialog = false
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = colors.accent,
-                        contentColor = colors.accentInk,
-                    ),
-                ) {
-                    Text("保存")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showProfileDialog = false }) {
-                    Text("取消", color = colors.muted)
-                }
-            },
-        )
-    }
+    var showEmailSignIn by rememberSaveable { mutableStateOf(false) }
 
     Column(
         modifier = modifier
@@ -147,126 +72,6 @@ fun SettingsScreen(
             .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        // Minimalist Profile Header (Avatar + Editable Nickname + Stats + Bio)
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(72.dp)
-                        .clickable {
-                            avatarPickerLauncher.launch(
-                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
-                            )
-                        },
-                ) {
-                    Surface(
-                        shape = CircleShape,
-                        color = colors.surfaceSubtle,
-                        border = BorderStroke(0.8.dp, colors.line),
-                        modifier = Modifier.fillMaxSize(),
-                    ) {
-                        val avatarFile = state.profileAvatarPath.takeIf { it.isNotBlank() }?.let(::File)
-                        if (avatarFile != null && avatarFile.exists()) {
-                            AsyncImage(
-                                model = avatarFile,
-                                contentDescription = "Avatar",
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .clip(CircleShape),
-                            )
-                        } else {
-                            Box(contentAlignment = Alignment.Center) {
-                                Text(
-                                    text = state.profileNickname.take(1).uppercase(),
-                                    style = MaterialTheme.typography.headlineSmall,
-                                    color = colors.ink,
-                                )
-                            }
-                        }
-                    }
-                    Surface(
-                        shape = CircleShape,
-                        color = colors.surface,
-                        border = BorderStroke(0.8.dp, colors.line),
-                        shadowElevation = 2.dp,
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .size(24.dp),
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Outlined.PhotoCamera,
-                                contentDescription = "Change avatar",
-                                tint = colors.ink,
-                                modifier = Modifier.size(13.dp),
-                            )
-                        }
-                    }
-                }
-
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.clickable {
-                            draftNickname = state.profileNickname
-                            draftBio = state.profileBio
-                            showProfileDialog = true
-                        },
-                    ) {
-                        Text(
-                            text = state.profileNickname,
-                            style = MaterialTheme.typography.headlineSmall.copy(fontSize = 21.sp),
-                            color = colors.ink,
-                        )
-                        Icon(
-                            imageVector = Icons.Outlined.Edit,
-                            contentDescription = "Edit profile",
-                            tint = colors.muted,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    }
-                    Text(
-                        text = if (state.authState.isSignedIn) {
-                            state.authState.email ?: "Supabase 云端档案"
-                        } else {
-                            "本地参战档案 · 点击头像可更换"
-                        },
-                        style = MaterialTheme.typography.labelMedium,
-                        color = colors.muted,
-                    )
-                }
-            }
-
-            // Inline Stats Strip (like 84 打卡 · 11 作品 · 2 地区)
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(20.dp),
-                verticalAlignment = Alignment.Bottom,
-            ) {
-                ProfileStatInline(value = state.totalEvents.toString(), label = "参战")
-                ProfileStatInline(value = state.uniqueArtists.toString(), label = "艺人")
-                ProfileStatInline(value = state.uniqueVenues.toString(), label = "会场")
-            }
-
-            Text(
-                text = state.profileBio,
-                style = MaterialTheme.typography.bodyMedium,
-                color = colors.muted,
-                modifier = Modifier.clickable {
-                    draftNickname = state.profileNickname
-                    draftBio = state.profileBio
-                    showProfileDialog = true
-                },
-            )
-        }
 
         if (!state.message.isNullOrBlank()) {
             Surface(
@@ -333,35 +138,57 @@ fun SettingsScreen(
                     }
                 } else {
                     Text(
-                        text = "使用网页版相同的 Supabase 账号登录，自动同步你的参战记录与会场。",
+                        text = "推荐直接使用 Google 账号登录，免记密码且自动关联同邮箱网页版数据。",
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.muted,
                     )
-                    OutlinedTextField(
-                        value = email,
-                        onValueChange = { email = it },
-                        label = { Text("邮箱") },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                    )
-                    OutlinedTextField(
-                        value = password,
-                        onValueChange = { password = it },
-                        label = { Text("密码") },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
-                    )
                     Button(
-                        onClick = { onSignIn(email, password) },
+                        onClick = onSignInWithGoogle,
                         enabled = !state.isBusy,
                         modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = colors.accent,
                             contentColor = colors.accentInk,
                         ),
                     ) {
-                        Text(if (state.isBusy) "登录中..." else "登录并同步")
+                        Text(if (state.isBusy) "正在打开 Google..." else "使用 Google 账号继续")
+                    }
+
+                    TextButton(
+                        onClick = { showEmailSignIn = !showEmailSignIn },
+                        modifier = Modifier.align(Alignment.CenterHorizontally),
+                    ) {
+                        Text(
+                            text = if (showEmailSignIn) "收起邮箱登录" else "使用其他方式（邮箱密码登录）",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.muted,
+                        )
+                    }
+
+                    if (showEmailSignIn) {
+                        OutlinedTextField(
+                            value = email,
+                            onValueChange = { email = it },
+                            label = { Text("邮箱") },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                        )
+                        OutlinedTextField(
+                            value = password,
+                            onValueChange = { password = it },
+                            label = { Text("密码") },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            visualTransformation = PasswordVisualTransformation(),
+                        )
+                        OutlinedButton(
+                            onClick = { onSignIn(email, password) },
+                            enabled = !state.isBusy && email.isNotBlank() && password.length >= 6,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(if (state.isBusy) "登录中..." else "邮箱登录并同步")
+                        }
                     }
                 }
             }
@@ -401,7 +228,7 @@ fun SettingsScreen(
                             color = colors.ink,
                         )
                         Text(
-                            text = "默认自动适配系统壁纸与深浅色（Android 12+）",
+                            text = "开启后自动适配系统壁纸与深浅色（Android 12+）",
                             style = MaterialTheme.typography.labelMedium,
                             color = colors.muted,
                         )
@@ -463,7 +290,7 @@ fun SettingsScreen(
                 }
 
                 val themeEntries = listOf(
-                    Triple(StageLogThemeMode.CLASSIC, "Classic 暖米纸", Color(0xFFC84B31)),
+                    Triple(StageLogThemeMode.CLASSIC, "Classic 纯白极简", Color(0xFFE04B6E)),
                     Triple(StageLogThemeMode.SAKURA, "Sakura 樱绯红", Color(0xFFD94A76)),
                     Triple(StageLogThemeMode.OCEAN, "Ocean 碧海青", Color(0xFF0F768E)),
                     Triple(StageLogThemeMode.NIGHT, "Night 黑胶暗色", Color(0xFFE8A84C)),
@@ -548,33 +375,6 @@ fun SettingsScreen(
             }
         }
         Spacer(modifier = Modifier.height(12.dp))
-    }
-}
-
-@Composable
-private fun ProfileStatInline(
-    value: String,
-    label: String,
-) {
-    val colors = LocalStageLogColors.current
-    Row(
-        verticalAlignment = Alignment.Bottom,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        Text(
-            text = value,
-            style = MaterialTheme.typography.titleMedium.copy(
-                fontSize = 19.sp,
-                fontWeight = FontWeight.ExtraBold,
-            ),
-            color = colors.ink,
-        )
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            color = colors.muted,
-            modifier = Modifier.padding(bottom = 2.dp),
-        )
     }
 }
 

@@ -6110,3 +6110,61 @@ textarea:focus {
     border-radius: 11px;
   }
 }
+
+/* ===== Google OAuth Primary Sign-In Button ===== */
+.auth-google-block {
+  display: grid;
+  gap: 0.45rem;
+}
+
+.auth-google-btn {
+  width: 100%;
+  min-height: 2.65rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  padding: 0.55rem 1rem;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 0.9rem;
+  font-weight: 700;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
+  transition: transform 140ms ease, border-color 140ms ease, background 140ms ease;
+}
+
+.auth-google-btn:hover {
+  border-color: var(--accent);
+}
+
+.auth-google-btn:active {
+  transform: scale(0.98);
+}
+
+.auth-google-hint {
+  margin: 0;
+  font-size: 0.78rem;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.auth-email-toggle {
+  width: 100%;
+  padding: 0.35rem 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-align: center;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.mobile-drawer[data-theme="night"] .auth-google-btn {
+  background: #232329;
+  border-color: rgba(255, 255, 255, 0.16);
+  color: #f4f2ee;
+}

@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.time.LocalDate
 import javax.inject.Inject
 
 data class SettingsUiState(
@@ -32,8 +33,12 @@ data class SettingsUiState(
     val profileBio: String = "这位旅人选择保持神秘",
     val profileAvatarPath: String = "",
     val totalEvents: Int = 0,
+    val thisYearEvents: Int = 0,
+    val upcomingEvents: Int = 0,
     val uniqueArtists: Int = 0,
     val uniqueVenues: Int = 0,
+    val uniqueCities: Int = 0,
+    val topCities: List<Pair<String, Int>> = emptyList(),
     val authState: AuthUserState = AuthUserState(isConfigured = false),
     val isBusy: Boolean = false,
     val message: String? = null,
@@ -65,8 +70,12 @@ class SettingsViewModel @Inject constructor(
 
     private data class ProfileStats(
         val totalEvents: Int,
+        val thisYearEvents: Int,
+        val upcomingEvents: Int,
         val uniqueArtists: Int,
         val uniqueVenues: Int,
+        val uniqueCities: Int,
+        val topCities: List<Pair<String, Int>>,
     )
 
     val uiState: StateFlow<SettingsUiState> = combine(
@@ -91,10 +100,23 @@ class SettingsViewModel @Inject constructor(
             isBusy,
             message,
         ) { events, auth, busy, msg ->
+            val today = LocalDate.now().toString()
+            val thisYearPrefix = LocalDate.now().year.toString()
+            val cityCounts = events
+                .mapNotNull { it.city.trim().takeIf(String::isNotBlank) }
+                .groupingBy { it }
+                .eachCount()
             val stats = ProfileStats(
                 totalEvents = events.size,
+                thisYearEvents = events.count { it.date.startsWith(thisYearPrefix) },
+                upcomingEvents = events.count { it.date >= today },
                 uniqueArtists = events.mapNotNull { it.artist.trim().takeIf(String::isNotBlank) }.toSet().size,
                 uniqueVenues = events.mapNotNull { it.venueName.trim().takeIf(String::isNotBlank) }.toSet().size,
+                uniqueCities = cityCounts.size,
+                topCities = cityCounts.entries
+                    .sortedByDescending { it.value }
+                    .take(3)
+                    .map { it.key to it.value },
             )
             Triple(stats, auth, busy to msg)
         },
@@ -108,8 +130,12 @@ class SettingsViewModel @Inject constructor(
             profileBio = profile.bio,
             profileAvatarPath = profile.avatarPath,
             totalEvents = stats.totalEvents,
+            thisYearEvents = stats.thisYearEvents,
+            upcomingEvents = stats.upcomingEvents,
             uniqueArtists = stats.uniqueArtists,
             uniqueVenues = stats.uniqueVenues,
+            uniqueCities = stats.uniqueCities,
+            topCities = stats.topCities,
             authState = auth,
             isBusy = busyMsg.first,
             message = busyMsg.second,
@@ -173,6 +199,21 @@ class SettingsViewModel @Inject constructor(
             } else {
                 message.value = "头像读取失败，请重试"
             }
+        }
+    }
+
+    fun signInWithGoogle() {
+        viewModelScope.launch {
+            isBusy.value = true
+            message.value = null
+            supabaseService.signInWithGoogle()
+                .onSuccess {
+                    message.value = "正在跳转 Google 授权，完成后将自动返回应用"
+                }
+                .onFailure { err ->
+                    message.value = "Google 登录拉起失败：${err.message ?: "请检查网络或 Supabase Google Provider 配置"}"
+                }
+            isBusy.value = false
         }
     }
 

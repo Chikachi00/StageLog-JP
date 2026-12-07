@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { useAuth } from "../context/AuthContext";
 import { ProfilePanel } from "./ProfilePanel";
 
-type AuthAction = "magic-link" | "password-sign-in" | "password-sign-up" | "sign-out";
+type AuthAction = "google" | "magic-link" | "password-sign-in" | "password-sign-up" | "sign-out";
 
 interface AuthPanelProps {
   isCloudMode?: boolean;
@@ -45,6 +45,7 @@ export function AuthPanel({
     user,
     loading,
     isSupabaseConfigured,
+    signInWithGoogle,
     signInWithEmail,
     signInWithPassword,
     signOut,
@@ -52,6 +53,7 @@ export function AuthPanel({
   } = useAuth();
   const panelRef = useRef<HTMLElement | null>(null);
   const [isOpen, setIsOpen] = useState(false);
+  const [showEmailForm, setShowEmailForm] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [message, setMessage] = useState("");
@@ -121,6 +123,19 @@ export function AuthPanel({
     setMessage("");
     setError("");
     setIsOpen((current) => !current);
+  };
+
+  const handleGoogleSignIn = async () => {
+    setMessage("");
+    setError("");
+    setSubmittingAction("google");
+
+    try {
+      await signInWithGoogle();
+    } catch (caughtError) {
+      setError(caughtError instanceof Error ? caughtError.message : t("auth.authenticationFailed"));
+      setSubmittingAction(null);
+    }
   };
 
   const handleMagicLink = async () => {
@@ -294,6 +309,49 @@ export function AuthPanel({
             </div>
           ) : (
             <>
+              <div className="auth-google-block">
+                <button
+                  className="auth-google-btn"
+                  type="button"
+                  disabled={isSubmitting}
+                  onClick={() => void handleGoogleSignIn()}
+                >
+                  <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+                    <path
+                      fill="#4285F4"
+                      d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47a5.53 5.53 0 0 1-2.4 3.63v3h3.88c2.27-2.09 3.54-5.17 3.54-8.87z"
+                    />
+                    <path
+                      fill="#34A853"
+                      d="M12 24c3.24 0 5.95-1.07 7.94-2.9l-3.88-3c-1.07.72-2.45 1.15-4.06 1.15-3.12 0-5.77-2.11-6.72-4.96H1.28v3.09A12 12 0 0 0 12 24z"
+                    />
+                    <path
+                      fill="#FBBC05"
+                      d="M5.28 14.29A7.18 7.18 0 0 1 4.9 12c0-.79.14-1.56.38-2.29V6.62H1.28A12 12 0 0 0 0 12c0 1.94.46 3.77 1.28 5.38l4-3.09z"
+                    />
+                    <path
+                      fill="#EA4335"
+                      d="M12 4.75c1.76 0 3.34.61 4.58 1.8l3.43-3.43C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.28 6.62l4 3.09C6.23 6.86 8.88 4.75 12 4.75z"
+                    />
+                  </svg>
+                  <span>
+                    {submittingAction === "google"
+                      ? t("auth.redirectingGoogle")
+                      : t("auth.continueWithGoogle")}
+                  </span>
+                </button>
+                <p className="auth-google-hint">{t("auth.googleHint")}</p>
+              </div>
+
+              <button
+                className="auth-email-toggle"
+                type="button"
+                onClick={() => setShowEmailForm((prev) => !prev)}
+              >
+                {showEmailForm ? t("auth.hideEmailLogin") : t("auth.otherSignInMethods")}
+              </button>
+
+              {showEmailForm ? (
               <form className="auth-form" onSubmit={(event) => event.preventDefault()}>
                 <label>
                   {t("auth.email")}
@@ -350,6 +408,7 @@ export function AuthPanel({
                   </button>
                 </div>
               </form>
+              ) : null}
               {message ? <p className="auth-panel__message">{message}</p> : null}
               {error ? <p className="auth-panel__error">{error}</p> : null}
             </>

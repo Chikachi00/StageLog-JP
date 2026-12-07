@@ -1,5 +1,6 @@
 package com.chikachi.stagelog.core.network
 
+import android.content.Intent
 import com.chikachi.stagelog.BuildConfig
 import com.chikachi.stagelog.core.model.CloudEventDto
 import com.chikachi.stagelog.core.model.CloudTicketDto
@@ -9,6 +10,8 @@ import com.chikachi.stagelog.core.model.TicketApplication
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.auth.Auth
 import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.auth.handleDeeplinks
+import io.github.jan.supabase.auth.providers.Google
 import io.github.jan.supabase.auth.providers.builtin.Email
 import io.github.jan.supabase.auth.status.SessionStatus
 import io.github.jan.supabase.createSupabaseClient
@@ -65,6 +68,18 @@ class SupabaseService @Inject constructor() {
     } ?: flowOf(AuthUserState(isConfigured = false, isSignedIn = false))
 
     fun currentUserId(): String? = client?.auth?.currentUserOrNull()?.id
+
+    fun handleDeepLink(intent: Intent?) {
+        if (intent == null) return
+        runCatching {
+            client?.handleDeeplinks(intent)
+        }
+    }
+
+    suspend fun signInWithGoogle(): Result<Unit> = runCatching {
+        val supa = client ?: error("Supabase is not configured")
+        supa.auth.signInWith(Google)
+    }
 
     suspend fun signInWithPassword(emailInput: String, passwordInput: String): Result<Unit> = runCatching {
         val supa = client ?: error("Supabase is not configured")

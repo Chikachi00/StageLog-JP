@@ -69,12 +69,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -85,6 +87,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil3.compose.AsyncImage
 import com.chikachi.stagelog.core.designsystem.FloatingNavItem
 import com.chikachi.stagelog.core.designsystem.FloatingPillNavBar
 import com.chikachi.stagelog.core.designsystem.LocalStageLogColors
@@ -93,6 +96,7 @@ import com.chikachi.stagelog.core.designsystem.StageLogThemeMode
 import com.chikachi.stagelog.core.model.SampleEvents
 import com.chikachi.stagelog.core.network.ClipboardEventCandidate
 import com.chikachi.stagelog.core.network.JapanEventUrlParser
+import com.chikachi.stagelog.core.network.SupabaseService
 import com.chikachi.stagelog.feature.calendar.CalendarScreen
 import com.chikachi.stagelog.feature.calendar.CalendarViewModel
 import com.chikachi.stagelog.feature.events.EventEditorScreen
@@ -105,8 +109,11 @@ import com.chikachi.stagelog.feature.explore.ExploreViewModel
 import com.chikachi.stagelog.feature.insights.InsightsScreen
 import com.chikachi.stagelog.feature.insights.InsightsViewModel
 import com.chikachi.stagelog.feature.poster.SharePosterScreen
+import com.chikachi.stagelog.feature.settings.ProfileScreen
 import com.chikachi.stagelog.feature.settings.SettingsScreen
 import com.chikachi.stagelog.feature.settings.SettingsViewModel
+import java.io.File
+import javax.inject.Inject
 import com.chikachi.stagelog.feature.tickets.TicketEditorScreen
 import com.chikachi.stagelog.feature.tickets.TicketsScreen
 import com.chikachi.stagelog.feature.tickets.TicketsViewModel
@@ -129,18 +136,29 @@ private enum class RootRoute {
     EDIT_EVENT,
     EDIT_TICKET,
     SHARE_POSTER,
+    PROFILE,
     SETTINGS,
 }
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+    @Inject
+    lateinit var supabaseService: SupabaseService
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        supabaseService.handleDeepLink(intent)
         val sharedUrl = extractSharedUrl(intent)
         setContent {
             StageLogRoot(initialSharedUrl = sharedUrl)
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        supabaseService.handleDeepLink(intent)
     }
 
     private fun extractSharedUrl(intent: Intent?): String? {
@@ -168,6 +186,7 @@ private fun StageLogRoot(
     var isEditingEvent by rememberSaveable { mutableStateOf(false) }
     var isEditingTicket by rememberSaveable { mutableStateOf(false) }
     var isSharePosterOpen by rememberSaveable { mutableStateOf(false) }
+    var isProfileOpen by rememberSaveable { mutableStateOf(false) }
     var isSettingsOpen by rememberSaveable { mutableStateOf(false) }
     var posterFeedback by remember { mutableStateOf<String?>(null) }
     var clipboardCandidate by remember { mutableStateOf<ClipboardEventCandidate?>(null) }
@@ -249,16 +268,18 @@ private fun StageLogRoot(
             isEditingTicket -> RootRoute.EDIT_TICKET
             isSharePosterOpen -> RootRoute.SHARE_POSTER
             isSettingsOpen -> RootRoute.SETTINGS
+            isProfileOpen -> RootRoute.PROFILE
             else -> RootRoute.SHELL
         }
 
-        // Intercept system edge-swipe / back button on secondary screens & non-home tabs
+        // Intercept system edge-swipe / back button: Settings -> Profile -> Shell -> Events
         BackHandler(enabled = rootRoute != RootRoute.SHELL) {
             when (rootRoute) {
                 RootRoute.EDIT_EVENT -> isEditingEvent = false
                 RootRoute.EDIT_TICKET -> isEditingTicket = false
                 RootRoute.SHARE_POSTER -> isSharePosterOpen = false
                 RootRoute.SETTINGS -> isSettingsOpen = false
+                RootRoute.PROFILE -> isProfileOpen = false
                 RootRoute.SHELL -> Unit
             }
         }
@@ -323,6 +344,30 @@ private fun StageLogRoot(
                     )
                 }
 
+                RootRoute.PROFILE -> ProfileScreen(
+                    state = settingsState,
+                    onBack = { isProfileOpen = false },
+                    onOpenSettings = { isSettingsOpen = true },
+                    onUpdateProfile = settingsViewModel::updateProfile,
+                    onPickAvatarUri = settingsViewModel::saveAvatarFromUri,
+                    onOpenSharePoster = {
+                        isProfileOpen = false
+                        isSharePosterOpen = true
+                    },
+                    onOpenExplore = {
+                        isProfileOpen = false
+                        currentTab = MainTab.EXPLORE
+                    },
+                    onSyncOrOpenSettings = {
+                        if (settingsState.authState.isSignedIn) {
+                            settingsViewModel.syncNow()
+                            showSnackbar("正在同步云端数据...")
+                        } else {
+                            isSettingsOpen = true
+                        }
+                    },
+                )
+
                 RootRoute.SETTINGS -> Scaffold(
                     containerColor = colors.canvas,
                     topBar = {
@@ -336,7 +381,7 @@ private fun StageLogRoot(
                                     Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back")
                                 }
                             },
-                            title = { Text("同步与设置", style = MaterialTheme.typography.titleMedium) },
+                            title = { Text("系统设置", style = MaterialTheme.typography.titleMedium) },
                         )
                     },
                 ) { innerPadding ->
@@ -346,8 +391,7 @@ private fun StageLogRoot(
                         onToggleAdvancedMaterial = settingsViewModel::setAdvancedMaterialEnabled,
                         onSelectTheme = settingsViewModel::setThemeMode,
                         onSelectLanguage = settingsViewModel::setLanguageCode,
-                        onUpdateProfile = settingsViewModel::updateProfile,
-                        onPickAvatarUri = settingsViewModel::saveAvatarFromUri,
+                        onSignInWithGoogle = settingsViewModel::signInWithGoogle,
                         onSignIn = settingsViewModel::signIn,
                         onSyncNow = settingsViewModel::syncNow,
                         onSignOut = settingsViewModel::signOut,
@@ -383,7 +427,9 @@ private fun StageLogRoot(
                 topBar = {
                     StageLogTopChrome(
                         title = currentTab.label,
-                        onOpenSettings = { isSettingsOpen = true },
+                        avatarPath = settingsState.profileAvatarPath,
+                        nickname = settingsState.profileNickname,
+                        onOpenProfile = { isProfileOpen = true },
                     )
                 },
                 snackbarHost = {
@@ -806,7 +852,9 @@ private fun AnimatedQuickAddFab(
 @Composable
 private fun StageLogTopChrome(
     title: String = "参战记录",
-    onOpenSettings: () -> Unit,
+    avatarPath: String = "",
+    nickname: String = "S",
+    onOpenProfile: () -> Unit = {},
 ) {
     val colors = LocalStageLogColors.current
     Box(
@@ -831,21 +879,32 @@ private fun StageLogTopChrome(
         }
 
         Surface(
-            onClick = onOpenSettings,
+            onClick = onOpenProfile,
             shape = CircleShape,
             color = colors.surfaceSubtle,
-            border = BorderStroke(0.5.dp, colors.line),
+            border = BorderStroke(0.8.dp, colors.line),
             modifier = Modifier
                 .align(Alignment.CenterEnd)
                 .size(36.dp),
         ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = Icons.Outlined.Settings,
-                    contentDescription = "Settings",
-                    tint = colors.ink,
-                    modifier = Modifier.size(19.dp),
+            val avatarFile = avatarPath.takeIf { it.isNotBlank() }?.let(::File)
+            if (avatarFile != null && avatarFile.exists()) {
+                AsyncImage(
+                    model = avatarFile,
+                    contentDescription = "Profile",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(CircleShape),
                 )
+            } else {
+                Box(contentAlignment = Alignment.Center) {
+                    Text(
+                        text = nickname.take(1).uppercase().ifBlank { "S" },
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        color = colors.ink,
+                    )
+                }
             }
         }
     }
@@ -860,7 +919,7 @@ fun StageLogAppShellPreview() {
         val navItems = MainTab.entries.map { FloatingNavItem(it, it.label, it.icon) }
         Scaffold(
             containerColor = colors.canvas,
-            topBar = { StageLogTopChrome(onOpenSettings = {}) },
+            topBar = { StageLogTopChrome(nickname = "くるす", onOpenProfile = {}) },
         ) { innerPadding ->
             Box(
                 modifier = Modifier
@@ -925,7 +984,7 @@ fun StageLogAppShellNightPreview() {
         val navItems = MainTab.entries.map { FloatingNavItem(it, it.label, it.icon) }
         Scaffold(
             containerColor = colors.canvas,
-            topBar = { StageLogTopChrome(onOpenSettings = {}) },
+            topBar = { StageLogTopChrome(nickname = "くるす", onOpenProfile = {}) },
         ) { innerPadding ->
             Box(
                 modifier = Modifier
