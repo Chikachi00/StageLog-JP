@@ -45,6 +45,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.chikachi.stagelog.core.designsystem.LocalStageLogColors
+import com.chikachi.stagelog.core.designsystem.LocalStageLogStrings
 import com.chikachi.stagelog.core.designsystem.StageLogTheme
 import com.chikachi.stagelog.core.designsystem.StageLogThemeMode
 import com.chikachi.stagelog.core.network.AuthUserState
@@ -55,6 +56,7 @@ fun SettingsScreen(
     onToggleDynamicColor: (Boolean) -> Unit = {},
     onToggleAdvancedMaterial: (Boolean) -> Unit = {},
     onSelectTheme: (StageLogThemeMode) -> Unit,
+    onSelectAppIcon: (String) -> Unit = {},
     onSelectLanguage: (String) -> Unit,
     onSignInWithGoogle: () -> Unit = {},
     onSignIn: (String, String) -> Unit,
@@ -65,6 +67,7 @@ fun SettingsScreen(
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalStageLogColors.current
+    val strings = LocalStageLogStrings.current
     var email by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
     var showEmailSignIn by rememberSaveable { mutableStateOf(false) }
@@ -104,7 +107,7 @@ fun SettingsScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Text(
-                    text = "SUPABASE 云同步",
+                    text = strings.cloudSyncTitle,
                     style = MaterialTheme.typography.labelMedium,
                     color = colors.accent,
                 )
@@ -116,7 +119,7 @@ fun SettingsScreen(
                     )
                 } else if (state.authState.isSignedIn) {
                     Text(
-                        text = "已登录：${state.authState.email ?: "Supabase User"}",
+                        text = "${strings.signedInPrefix}${state.authState.email ?: "Supabase User"}",
                         style = MaterialTheme.typography.titleMedium,
                         color = colors.ink,
                     )
@@ -134,10 +137,10 @@ fun SettingsScreen(
                                 contentColor = colors.accentInk,
                             ),
                         ) {
-                            Text(if (state.isBusy) "同步中..." else "立即同步云端")
+                            Text(if (state.isBusy) strings.syncing else strings.syncNow)
                         }
                         OutlinedButton(onClick = onSignOut, enabled = !state.isBusy) {
-                            Text("退出登录")
+                            Text(strings.signOut)
                         }
                     }
                 } else {
@@ -156,7 +159,7 @@ fun SettingsScreen(
                             contentColor = colors.accentInk,
                         ),
                     ) {
-                        Text(if (state.isBusy) "正在打开 Google..." else "使用 Google 账号继续")
+                        Text(if (state.isBusy) strings.syncing else strings.signInWithGoogle)
                     }
 
                     TextButton(
@@ -210,7 +213,7 @@ fun SettingsScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text(
-                    text = "外观与动态配色",
+                    text = strings.appearanceTitle,
                     style = MaterialTheme.typography.labelMedium,
                     color = colors.accent,
                 )
@@ -227,12 +230,12 @@ fun SettingsScreen(
                         verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
                         Text(
-                            text = "动态颜色（Material You）",
+                            text = strings.dynamicColorTitle,
                             style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                             color = colors.ink,
                         )
                         Text(
-                            text = "开启后自动适配系统壁纸与深浅色（Android 12+）",
+                            text = strings.dynamicColorDesc,
                             style = MaterialTheme.typography.labelMedium,
                             color = colors.muted,
                         )
@@ -257,12 +260,12 @@ fun SettingsScreen(
                         verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
                         Text(
-                            text = "高级材质（实时毛玻璃）",
+                            text = strings.advancedMaterialTitle,
                             style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                             color = colors.ink,
                         )
                         Text(
-                            text = "GPU 实时背景模糊、微磨砂质感与玻璃高光描边",
+                            text = strings.advancedMaterialDesc,
                             style = MaterialTheme.typography.labelMedium,
                             color = colors.muted,
                         )
@@ -282,22 +285,22 @@ fun SettingsScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = "手动配色方案",
+                        text = strings.manualThemeTitle,
                         style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                         color = if (manualEnabled) colors.ink else colors.muted,
                     )
                     Text(
-                        text = if (manualEnabled) "已启用" else "关闭动态颜色后可选",
+                        text = if (manualEnabled) strings.enabledLabel else strings.manualThemeHint,
                         style = MaterialTheme.typography.labelMedium,
                         color = if (manualEnabled) colors.accent else colors.muted,
                     )
                 }
 
                 val themeEntries = listOf(
-                    Triple(StageLogThemeMode.CLASSIC, "Classic 纯白极简", Color(0xFFE04B6E)),
-                    Triple(StageLogThemeMode.SAKURA, "Sakura 樱绯红", Color(0xFFD94A76)),
-                    Triple(StageLogThemeMode.OCEAN, "Ocean 碧海青", Color(0xFF0F768E)),
-                    Triple(StageLogThemeMode.NIGHT, "Night 黑胶暗色", Color(0xFFE8A84C)),
+                    Triple(StageLogThemeMode.CLASSIC, strings.themeClassic, Color(0xFFE04B6E)),
+                    Triple(StageLogThemeMode.SAKURA, strings.themeSakura, Color(0xFFD94A76)),
+                    Triple(StageLogThemeMode.OCEAN, strings.themeOcean, Color(0xFF0F768E)),
+                    Triple(StageLogThemeMode.NIGHT, strings.themeNight, Color(0xFFE8A84C)),
                 )
                 Column(
                     modifier = Modifier.alpha(if (manualEnabled) 1f else 0.42f),
@@ -348,6 +351,95 @@ fun SettingsScreen(
             }
         }
 
+        // App Launcher Icon Picker Card
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            color = colors.surface,
+            border = BorderStroke(1.dp, colors.line),
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = strings.appIconTitle,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colors.accent,
+                    )
+                    Text(
+                        text = strings.appIconHint,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.muted,
+                    )
+                }
+                val iconOptions = listOf(
+                    Triple("classic", strings.iconClassic, Color(0xFFFFFFFF) to Color(0xFFE04B6E)),
+                    Triple("sakura", strings.iconSakura, Color(0xFFFFEBF1) to Color(0xFFD9436A)),
+                    Triple("ocean", strings.iconOcean, Color(0xFF0D6E7A) to Color(0xFFFFFFFF)),
+                    Triple("night", strings.iconNight, Color(0xFF141519) to Color(0xFFF2B84B)),
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    iconOptions.forEach { (id, label, palette) ->
+                        val (bg, fg) = palette
+                        val selected = state.appIconId == id
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { onSelectAppIcon(id) }
+                                .padding(vertical = 4.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = bg,
+                                border = BorderStroke(
+                                    width = if (selected) 2.dp else 0.8.dp,
+                                    color = if (selected) colors.accent else colors.line,
+                                ),
+                                shadowElevation = if (selected) 3.dp else 0.dp,
+                                modifier = Modifier.size(48.dp),
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Surface(
+                                        shape = RoundedCornerShape(6.dp),
+                                        color = fg,
+                                        modifier = Modifier.size(width = 26.dp, height = 18.dp),
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Text(
+                                                text = "✦",
+                                                color = bg,
+                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                ),
+                                color = if (selected) colors.accent else colors.muted,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         // Language Card
         Surface(
             modifier = Modifier.fillMaxWidth(),
@@ -360,7 +452,7 @@ fun SettingsScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
-                    text = "语言 / LANGUAGE",
+                    text = strings.languageTitle,
                     style = MaterialTheme.typography.labelMedium,
                     color = colors.accent,
                 )
@@ -369,6 +461,11 @@ fun SettingsScreen(
                         selected = state.languageCode == "zh",
                         onClick = { onSelectLanguage("zh") },
                         label = { Text("简体中文") },
+                    )
+                    FilterChip(
+                        selected = state.languageCode == "ja",
+                        onClick = { onSelectLanguage("ja") },
+                        label = { Text("日本語") },
                     )
                     FilterChip(
                         selected = state.languageCode == "en",

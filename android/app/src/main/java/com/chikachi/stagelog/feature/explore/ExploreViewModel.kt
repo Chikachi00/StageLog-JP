@@ -3,6 +3,7 @@ package com.chikachi.stagelog.feature.explore
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.chikachi.stagelog.core.data.BuiltInVenueStore
+import com.chikachi.stagelog.core.data.PreferencesStore
 import com.chikachi.stagelog.core.model.BuiltInVenue
 import com.chikachi.stagelog.core.network.OnlineVenueResult
 import com.chikachi.stagelog.core.network.PhotonPlaceSearchClient
@@ -34,6 +35,7 @@ data class FootprintPin(
     val visitCount: Int,
     val prefectureCode: String? = null,
     val latestDate: String = "",
+    val customIcon: String? = null,
 )
 
 data class ExploreUiState(
@@ -55,6 +57,7 @@ class ExploreViewModel @Inject constructor(
     eventRepository: EventRepository,
     private val venueStore: BuiltInVenueStore,
     private val onlineSearchClient: PhotonPlaceSearchClient,
+    private val preferencesStore: PreferencesStore,
 ) : ViewModel() {
     private val activeTab = MutableStateFlow(ExploreSubTab.FOOTPRINT)
     private val searchQuery = MutableStateFlow("")
@@ -62,13 +65,21 @@ class ExploreViewModel @Inject constructor(
     private val isSearchingOnline = MutableStateFlow(false)
     private var searchJob: Job? = null
 
+    private data class SearchBundle(
+        val query: String,
+        val online: List<OnlineVenueResult>,
+        val searching: Boolean,
+    )
+
     val uiState: StateFlow<ExploreUiState> = combine(
         eventRepository.events,
         activeTab,
-        searchQuery,
-        onlineVenues,
-        isSearchingOnline,
-    ) { events, tab, query, online, searching ->
+        preferencesStore.venueIcons,
+        combine(searchQuery, onlineVenues, isSearchingOnline) { q, o, s -> SearchBundle(q, o, s) },
+    ) { events, tab, venueIcons, search ->
+        val query = search.query
+        val online = search.online
+        val searching = search.searching
         val mappable = events.mapNotNull { event ->
             val builtIn = venueStore.findById(event.venueId)
             val lat = event.latitude ?: builtIn?.latitude
@@ -90,7 +101,7 @@ class ExploreViewModel @Inject constructor(
                 )
                 FootprintPin(
                     venueId = key,
-                    venueName = lead.first.venueName,
+                    venueName = builtIn?.displayName() ?: lead.first.venueName,
                     city = lead.first.city,
                     country = lead.first.country,
                     latitude = lead.second,
@@ -98,6 +109,7 @@ class ExploreViewModel @Inject constructor(
                     visitCount = list.size,
                     prefectureCode = prefCode,
                     latestDate = list.maxOfOrNull { it.first.date }.orEmpty(),
+                    customIcon = venueIcons[key],
                 )
             }
             .sortedByDescending { it.visitCount }
@@ -150,6 +162,12 @@ class ExploreViewModel @Inject constructor(
 
     fun onTabSelected(tab: ExploreSubTab) {
         activeTab.value = tab
+    }
+
+    fun setVenueIcon(venueId: String, icon: String?) {
+        viewModelScope.launch {
+            preferencesStore.setVenueIcon(venueId, icon)
+        }
     }
 
     fun onSearchQueryChange(query: String) {

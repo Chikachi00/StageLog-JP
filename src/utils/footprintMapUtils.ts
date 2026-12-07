@@ -96,13 +96,16 @@ export const buildFootprintPoints = (
       return;
     }
 
+    const matchedBuiltIn = venues.find((v) => v.id === event.venueId);
+    const displayVenueName = matchedBuiltIn?.nameJa?.trim() || event.venueName;
+
     points.push({
       eventId: event.id,
       title: event.title,
       artist: event.artist,
       date: event.date,
       year: event.date.slice(0, 4),
-      venueName: event.venueName,
+      venueName: displayVenueName,
       city: event.city,
       country: event.country,
       latitude: coordinates.latitude,

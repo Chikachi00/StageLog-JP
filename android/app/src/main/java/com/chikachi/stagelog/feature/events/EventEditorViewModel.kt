@@ -137,7 +137,7 @@ class EventEditorViewModel @Inject constructor(
         _uiState.update {
             it.copy(
                 venueId = venue.id,
-                venueName = venue.name,
+                venueName = venue.displayName(),
                 city = venue.city,
                 country = venue.country,
                 latitude = venue.latitude,

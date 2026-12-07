@@ -66,27 +66,36 @@ export const getVenueSearchText = (venue: Venue) =>
       .join(" "),
   );
 
-const getBuiltInCandidate = (venue: Venue): VenueCandidate => ({
-  id: venue.id,
-  venueId: venue.id,
-  venueName: venue.name,
-  city: venue.city,
-  country: venue.country,
-  prefecture: venue.prefecture,
-  region: venue.region,
-  latitude: venue.latitude,
-  longitude: venue.longitude,
-  label: venue.name,
-  detail: [venue.nameJa, venue.nameZh, venue.city, venue.prefecture ?? venue.region, venue.category]
-    .filter(Boolean)
-    .join(" / "),
-  searchText: getVenueSearchText(venue),
-  source: "built-in",
-  category: venue.category,
-  capacity: venue.capacity,
-  aliases: venue.aliases,
-  names: [venue.name, venue.nameJa, venue.nameZh].filter(isPresentString),
-});
+const getBuiltInCandidate = (venue: Venue): VenueCandidate => {
+  const displayTitle = venue.nameJa?.trim() || venue.name;
+  return {
+    id: venue.id,
+    venueId: venue.id,
+    venueName: displayTitle,
+    city: venue.city,
+    country: venue.country,
+    prefecture: venue.prefecture,
+    region: venue.region,
+    latitude: venue.latitude,
+    longitude: venue.longitude,
+    label: displayTitle,
+    detail: [
+      venue.name !== displayTitle ? venue.name : undefined,
+      venue.nameZh !== displayTitle ? venue.nameZh : undefined,
+      venue.city,
+      venue.prefecture ?? venue.region,
+      venue.category,
+    ]
+      .filter(Boolean)
+      .join(" / "),
+    searchText: getVenueSearchText(venue),
+    source: "built-in",
+    category: venue.category,
+    capacity: venue.capacity,
+    aliases: venue.aliases,
+    names: [venue.nameJa, venue.name, venue.nameZh].filter(isPresentString),
+  };
+};
 
 const VENUE_TYPO_FIXES: Array<[string, string]> = [
   ["diversity", "divercity"],
@@ -96,6 +105,21 @@ const VENUE_TYPO_FIXES: Array<[string, string]> = [
   ["yokohma", "yokohama"],
   ["stellaball", "stellar ball"],
   ["liquid room", "liquidroom"],
+  ["东京巨蛋", "東京ドーム"],
+  ["武道馆", "日本武道館"],
+  ["横滨", "横浜"],
+  ["涩谷", "渋谷"],
+  ["台场", "お台場"],
+  ["东京", "東京"],
+  ["幕张", "幕張"],
+  ["埼玉", "さいたま"],
+  ["福冈", "福岡"],
+  ["广岛", "広島"],
+  ["神户", "神戸"],
+  ["巨蛋", "ドーム"],
+  ["剧场", "劇場"],
+  ["竞技场", "アリーナ"],
+  ["体育馆", "アリーナ"],
 ];
 
 const levenshtein = (a: string, b: string): number => {

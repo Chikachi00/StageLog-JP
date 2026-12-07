@@ -25,6 +25,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -48,6 +50,7 @@ import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Route
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -55,6 +58,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -83,6 +87,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.chikachi.stagelog.core.designsystem.LocalStageLogColors
+import com.chikachi.stagelog.core.designsystem.LocalStageLogStrings
 import com.chikachi.stagelog.core.designsystem.StageLogTheme
 import com.chikachi.stagelog.core.designsystem.StageLogThemeMode
 import com.chikachi.stagelog.core.model.BuiltInVenue
@@ -124,6 +129,7 @@ private val ESRI_LIGHT_REF = esriCanvasTileSource("Esri-Light-Gray-Ref", "Canvas
 private val ESRI_DARK_BASE = esriCanvasTileSource("Esri-Dark-Gray-Base", "Canvas/World_Dark_Gray_Base")
 private val ESRI_DARK_REF = esriCanvasTileSource("Esri-Dark-Gray-Ref", "Canvas/World_Dark_Gray_Reference")
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ExploreScreen(
     state: ExploreUiState,
@@ -131,12 +137,113 @@ fun ExploreScreen(
     onSearchQueryChange: (String) -> Unit,
     onQuickAddAtBuiltInVenue: (BuiltInVenue) -> Unit,
     onQuickAddAtOnlineVenue: (OnlineVenueResult) -> Unit,
+    onSetVenueIcon: (String, String?) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalStageLogColors.current
+    val strings = LocalStageLogStrings.current
     var focusedPin by remember { mutableStateOf<FootprintPin?>(null) }
     var showRouteLines by remember { mutableStateOf(true) }
     var selectedPrefCode by remember { mutableStateOf<String?>(null) }
+    var iconEditingPin by remember { mutableStateOf<FootprintPin?>(null) }
+    var customEmojiDraft by remember { mutableStateOf("") }
+
+    iconEditingPin?.let { target ->
+        val presetIcons = listOf(
+            null to "默认",
+            "🎤" to "Live",
+            "🎭" to "舞台剧",
+            "🎸" to "Livehouse",
+            "⭐" to "本命",
+            "🩷" to "最爱",
+            "👑" to "巨蛋",
+            "✨" to "纪念",
+            "🎵" to "音乐会",
+            "🚩" to "远征",
+        )
+        AlertDialog(
+            onDismissRequest = { iconEditingPin = null },
+            containerColor = colors.surface,
+            title = {
+                Text(
+                    text = strings.customIconTitle,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = colors.ink,
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(
+                        text = target.venueName,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.muted,
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        presetIcons.forEach { (emoji, label) ->
+                            val isSelected = target.customIcon == emoji
+                            Surface(
+                                onClick = {
+                                    onSetVenueIcon(target.venueId, emoji)
+                                    focusedPin = if (focusedPin?.venueId == target.venueId) {
+                                        target.copy(customIcon = emoji)
+                                    } else {
+                                        focusedPin
+                                    }
+                                    iconEditingPin = null
+                                },
+                                shape = CircleShape,
+                                color = if (isSelected) colors.accentSoft else colors.surfaceSubtle,
+                                border = BorderStroke(
+                                    width = if (isSelected) 1.2.dp else 0.8.dp,
+                                    color = if (isSelected) colors.accent else colors.line,
+                                ),
+                            ) {
+                                Text(
+                                    text = if (emoji == null) "● $label" else "$emoji $label",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (isSelected) colors.accent else colors.ink,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                )
+                            }
+                        }
+                    }
+                    OutlinedTextField(
+                        value = customEmojiDraft,
+                        onValueChange = { customEmojiDraft = it.take(4) },
+                        singleLine = true,
+                        label = { Text("或输入任意自定义 Emoji") },
+                        placeholder = { Text("例如 🎀 / 🔥 / 🌙") },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val trimmed = customEmojiDraft.trim().takeIf { it.isNotBlank() }
+                        if (trimmed != null) {
+                            onSetVenueIcon(target.venueId, trimmed)
+                            if (focusedPin?.venueId == target.venueId) {
+                                focusedPin = target.copy(customIcon = trimmed)
+                            }
+                        }
+                        iconEditingPin = null
+                    },
+                ) {
+                    Text("应用", color = colors.accent)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { iconEditingPin = null }) {
+                    Text("取消", color = colors.muted)
+                }
+            },
+        )
+    }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -195,7 +302,7 @@ fun ExploreScreen(
                                             .background(colors.accent),
                                     )
                                     Text(
-                                        text = "${state.unlockedCities.size} 城 · ${state.pins.size} 会场 · ${state.mappedEventCount} 场",
+                                        text = "${state.unlockedCities.size} ${strings.citiesUnit} · ${state.pins.size} ${strings.venuesUnit} · ${state.mappedEventCount} ${strings.showsUnit}",
                                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                                         color = colors.ink,
                                     )
@@ -228,7 +335,7 @@ fun ExploreScreen(
                                         modifier = Modifier.size(14.dp),
                                     )
                                     Text(
-                                        text = "航线",
+                                        text = strings.mapRouteToggle,
                                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                                         color = if (showRouteLines) colors.accentInk else colors.ink,
                                     )
@@ -270,17 +377,35 @@ fun ExploreScreen(
                                             )
                                         }
                                         Spacer(modifier = Modifier.width(8.dp))
-                                        Surface(
-                                            onClick = { focusedPin = null },
-                                            shape = CircleShape,
-                                            color = colors.accentSoft,
-                                        ) {
-                                            Text(
-                                                text = "${selected.visitCount} 场 · 全览",
-                                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                                color = colors.accent,
-                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                            )
+                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            Surface(
+                                                onClick = {
+                                                    customEmojiDraft = selected.customIcon.orEmpty()
+                                                    iconEditingPin = selected
+                                                },
+                                                shape = CircleShape,
+                                                color = colors.surfaceSubtle,
+                                                border = BorderStroke(0.8.dp, colors.line),
+                                            ) {
+                                                Text(
+                                                    text = if (selected.customIcon.isNullOrBlank()) strings.changeIcon else "${selected.customIcon}",
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    color = colors.ink,
+                                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                                                )
+                                            }
+                                            Surface(
+                                                onClick = { focusedPin = null },
+                                                shape = CircleShape,
+                                                color = colors.accentSoft,
+                                            ) {
+                                                Text(
+                                                    text = "${selected.visitCount} ${strings.showsUnit} · ${strings.showAllOverview}",
+                                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                                    color = colors.accent,
+                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -360,13 +485,17 @@ fun ExploreScreen(
                                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 ) {
                                     Surface(
+                                        onClick = {
+                                            customEmojiDraft = pin.customIcon.orEmpty()
+                                            iconEditingPin = pin
+                                        },
                                         shape = CircleShape,
                                         color = if (isFocused) colors.accent else colors.accentSoft,
-                                        modifier = Modifier.size(34.dp),
+                                        modifier = Modifier.size(36.dp),
                                     ) {
                                         Box(contentAlignment = Alignment.Center) {
                                             Text(
-                                                text = pin.visitCount.toString(),
+                                                text = pin.customIcon?.takeIf { it.isNotBlank() } ?: pin.visitCount.toString(),
                                                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                                                 color = if (isFocused) colors.accentInk else colors.accent,
                                             )
@@ -486,11 +615,11 @@ fun ExploreScreen(
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
                             shape = RoundedCornerShape(16.dp),
-                            placeholder = { Text("搜全球场馆：Zepp DiverCity / 东京巨蛋 / 银河剧场...") },
+                            placeholder = { Text(strings.venueSearchPlaceholder) },
                             leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
                         )
                         Text(
-                            text = "0ms 容错匹配 55+ 日本核心会场 + Google Maps 全网搜馆（自动降级 OSM / Wikipedia）",
+                            text = strings.venueSearchHint,
                             style = MaterialTheme.typography.labelMedium,
                             color = colors.muted,
                         )
@@ -576,13 +705,19 @@ fun ExploreScreen(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
+                                val primaryTitle = venue.displayName()
                                 Text(
-                                    text = listOfNotNull(venue.name, venue.nameZh).joinToString(" · "),
+                                    text = primaryTitle,
                                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                                     color = colors.ink,
                                 )
                                 Text(
-                                    text = listOfNotNull(venue.nameJa, venue.city, venue.category.uppercase()).joinToString(" / "),
+                                    text = listOfNotNull(
+                                        venue.name.takeIf { it != primaryTitle },
+                                        venue.nameZh?.takeIf { it != primaryTitle },
+                                        venue.city,
+                                        venue.category.uppercase(),
+                                    ).joinToString(" · "),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = colors.muted,
                                 )
@@ -618,10 +753,11 @@ private fun ExploreModeSwitcher(
     onSelect: (ExploreSubTab) -> Unit,
 ) {
     val colors = LocalStageLogColors.current
+    val strings = LocalStageLogStrings.current
     val items: List<Triple<ExploreSubTab, String, ImageVector>> = listOf(
-        Triple(ExploreSubTab.FOOTPRINT, "实景足迹", Icons.Outlined.Map),
-        Triple(ExploreSubTab.JAPAN_47, "日本制霸", Icons.Outlined.GridView),
-        Triple(ExploreSubTab.VENUES, "全网搜馆", Icons.Outlined.Public),
+        Triple(ExploreSubTab.FOOTPRINT, strings.exploreRealMap, Icons.Outlined.Map),
+        Triple(ExploreSubTab.JAPAN_47, strings.exploreJapan47, Icons.Outlined.GridView),
+        Triple(ExploreSubTab.VENUES, strings.exploreSearchVenues, Icons.Outlined.Public),
     )
     Surface(
         shape = CircleShape,
@@ -688,6 +824,7 @@ private fun Japan47PrefecturesCard(
     onSelectPrefecture: (String) -> Unit,
 ) {
     val colors = LocalStageLogColors.current
+    val strings = LocalStageLogStrings.current
     val litCount = prefectureCounts.count { it.value > 0 }
     val progress = litCount / 47f
 
@@ -714,7 +851,7 @@ private fun Japan47PrefecturesCard(
                         color = colors.accent,
                     )
                     Text(
-                        text = "日本参战制霸图",
+                        text = strings.japan47Title,
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                         color = colors.ink,
                     )
@@ -816,7 +953,7 @@ private fun Japan47PrefecturesCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "点击任意区块查看当地场馆",
+                    text = strings.japan47Hint,
                     style = MaterialTheme.typography.labelSmall,
                     color = colors.muted,
                 )
@@ -837,6 +974,7 @@ private fun Japan47PrefecturesCard(
 @Composable
 private fun LegendDot(color: Color, label: String) {
     val colors = LocalStageLogColors.current
+    val strings = LocalStageLogStrings.current
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(3.dp),
@@ -870,6 +1008,7 @@ private fun FootprintInteractiveMap(
 
     val context = LocalContext.current
     val colors = LocalStageLogColors.current
+    val strings = LocalStageLogStrings.current
     val isDark = colors.isDark
     val accentArgb = colors.accent.toArgb()
     val surfaceArgb = colors.surface.toArgb()
@@ -974,6 +1113,7 @@ private fun FootprintInteractiveMap(
                         context = context,
                         label = pin.venueName,
                         count = pin.visitCount,
+                        customIcon = pin.customIcon,
                         isFocused = isFocused,
                         accentArgb = accentArgb,
                         surfaceArgb = surfaceArgb,
@@ -1025,6 +1165,7 @@ private fun createCapsulePinDrawable(
     context: Context,
     label: String,
     count: Int,
+    customIcon: String? = null,
     isFocused: Boolean,
     accentArgb: Int,
     surfaceArgb: Int,
@@ -1033,7 +1174,8 @@ private fun createCapsulePinDrawable(
 ): BitmapDrawable {
     val d = context.resources.displayMetrics.density
     val shortName = if (label.length > 14) label.take(13) + "…" else label
-    val displayText = "$shortName · $count"
+    val prefix = customIcon?.takeIf { it.isNotBlank() }
+    val displayText = if (prefix != null) "$prefix $shortName · $count" else "$shortName · $count"
 
     val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = if (isFocused) android.graphics.Color.WHITE else inkArgb
@@ -1041,9 +1183,9 @@ private fun createCapsulePinDrawable(
         typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
     }
     val textWidth = textPaint.measureText(displayText)
-    val dotSize = 7f * d
+    val dotSize = if (prefix != null) 0f else 7f * d
     val padH = 9f * d
-    val gap = 5f * d
+    val gap = if (prefix != null) 0f else 5f * d
     val pillH = 26f * d
     val pillW = padH + dotSize + gap + textWidth + padH
     val shadowPad = 4f * d
@@ -1067,12 +1209,14 @@ private fun createCapsulePinDrawable(
     }
     canvas.drawRoundRect(rect, pillH / 2f, pillH / 2f, borderPaint)
 
-    val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = if (isFocused) android.graphics.Color.WHITE else accentArgb
+    if (prefix == null) {
+        val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = if (isFocused) android.graphics.Color.WHITE else accentArgb
+        }
+        val dotCx = rect.left + padH + dotSize / 2f
+        val dotCy = rect.centerY()
+        canvas.drawCircle(dotCx, dotCy, dotSize / 2f, dotPaint)
     }
-    val dotCx = rect.left + padH + dotSize / 2f
-    val dotCy = rect.centerY()
-    canvas.drawCircle(dotCx, dotCy, dotSize / 2f, dotPaint)
 
     val fm = textPaint.fontMetrics
     val textY = rect.centerY() - (fm.ascent + fm.descent) / 2f
@@ -1088,6 +1232,7 @@ private fun FootprintEditorialPreviewCanvas(
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalStageLogColors.current
+    val strings = LocalStageLogStrings.current
     val seaColor = if (colors.isDark) Color(0xFF151923) else Color(0xFFEAF0F6)
     val landColor = if (colors.isDark) Color(0xFF212633) else Color(0xFFF9F9FA)
     val roadColor = if (colors.isDark) Color(0xFF2E3546) else Color(0xFFE3E7EE)

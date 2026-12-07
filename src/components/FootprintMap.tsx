@@ -134,12 +134,29 @@ const JAPAN_TILE_BOUNDS: [[number, number], [number, number]] = [
   [46.2, 146.5],
 ];
 
-const createCapsuleMarkerIcon = (point: FootprintPoint, verticalOffsetPx = 0) => {
+const VENUE_ICONS_STORAGE_KEY = "stagelog_venue_icons_v1";
+const PRESET_MAP_ICONS = ["", "🎤", "🎭", "🎸", "⭐", "🩷", "👑", "✨", "🎵", "🚩"] as const;
+
+const readStoredVenueIcons = (): Record<string, string> => {
+  try {
+    const raw = window.localStorage.getItem(VENUE_ICONS_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" ? (parsed as Record<string, string>) : {};
+  } catch {
+    return {};
+  }
+};
+
+const createCapsuleMarkerIcon = (point: FootprintPoint, verticalOffsetPx = 0, customIcon?: string) => {
   const rawName = point.venueName || point.title || "Venue";
   const shortLabel = rawName.length > 14 ? `${rawName.slice(0, 13)}…` : rawName;
+  const iconHtml = customIcon
+    ? `<span class="footprint-pill-emoji">${escapeHtml(customIcon)}</span>`
+    : `<span class="footprint-pill-dot"></span>`;
   return L.divIcon({
     className: "footprint-pill-icon-wrapper",
-    html: `<div class="footprint-pill-marker ${point.isUpcoming ? "footprint-pill-marker--upcoming" : ""}"><span class="footprint-pill-dot"></span><span class="footprint-pill-label">${escapeHtml(shortLabel)}</span></div>`,
+    html: `<div class="footprint-pill-marker ${point.isUpcoming ? "footprint-pill-marker--upcoming" : ""}">${iconHtml}<span class="footprint-pill-label">${escapeHtml(shortLabel)}</span></div>`,
     iconAnchor: [52, 14 + verticalOffsetPx],
     popupAnchor: [0, -14 - verticalOffsetPx],
   });
@@ -152,6 +169,24 @@ export function FootprintMap({ points }: FootprintMapProps) {
   const [mapMode, setMapMode] = useState<"real" | "japan47">("real");
   const [showRoutes, setShowRoutes] = useState(true);
   const [selectedPref, setSelectedPref] = useState<string | null>(null);
+  const [venueIcons, setVenueIcons] = useState<Record<string, string>>(() => readStoredVenueIcons());
+
+  const handleSetVenueIcon = (venueKey: string, icon: string) => {
+    setVenueIcons((prev) => {
+      const next = { ...prev };
+      if (!icon) {
+        delete next[venueKey];
+      } else {
+        next[venueKey] = icon;
+      }
+      try {
+        window.localStorage.setItem(VENUE_ICONS_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
 
   const markerIcons = useMemo(() => {
     const result: Record<string, L.DivIcon> = {};
@@ -161,11 +196,12 @@ export function FootprintMap({ points }: FootprintMapProps) {
         (p) => Math.abs(p.lat - point.latitude) < 0.03 && Math.abs(p.lon - point.longitude) < 0.03,
       ).length;
       const verticalOffset = nearbyCount === 0 ? 0 : nearbyCount % 2 === 1 ? -22 : 22;
-      result[point.eventId] = createCapsuleMarkerIcon(point, verticalOffset);
+      const venueKey = point.venueName || point.eventId;
+      result[point.eventId] = createCapsuleMarkerIcon(point, verticalOffset, venueIcons[venueKey]);
       placed.push({ lat: point.latitude, lon: point.longitude });
     }
     return result;
-  }, [points]);
+  }, [points, venueIcons]);
 
   const routePositions = useMemo<[number, number][]>(() => {
     const sorted = [...points].sort((a, b) => a.date.localeCompare(b.date));
@@ -316,6 +352,25 @@ export function FootprintMap({ points }: FootprintMapProps) {
                         </>
                       ) : null}
                     </dl>
+                    <div className="footprint-icon-picker">
+                      <span>地标图标</span>
+                      <div className="footprint-icon-picker-row">
+                        {PRESET_MAP_ICONS.map((emoji) => {
+                          const venueKey = point.venueName || point.eventId;
+                          const active = (venueIcons[venueKey] || "") === emoji;
+                          return (
+                            <button
+                              className={`footprint-icon-chip${active ? " is-active" : ""}`}
+                              key={emoji || "default"}
+                              onClick={() => handleSetVenueIcon(venueKey, emoji)}
+                              type="button"
+                            >
+                              {emoji || "●"}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
                   </div>
                 </Popup>
               </Marker>

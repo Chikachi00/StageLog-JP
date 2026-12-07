@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.chikachi.stagelog.core.designsystem.LocalStageLogColors
+import com.chikachi.stagelog.core.designsystem.LocalStageLogStrings
 import com.chikachi.stagelog.core.designsystem.StageLogTheme
 import com.chikachi.stagelog.core.designsystem.StageLogThemeMode
 import com.chikachi.stagelog.core.network.AuthUserState
@@ -74,6 +75,7 @@ fun ProfileScreen(
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalStageLogColors.current
+    val strings = LocalStageLogStrings.current
     var showProfileDialog by rememberSaveable { mutableStateOf(false) }
     var draftNickname by rememberSaveable(state.profileNickname) { mutableStateOf(state.profileNickname) }
     var draftBio by rememberSaveable(state.profileBio) { mutableStateOf(state.profileBio) }
@@ -262,9 +264,9 @@ fun ProfileScreen(
                     }
                     Text(
                         text = if (state.authState.isSignedIn) {
-                            state.authState.email ?: "Supabase 云端账号"
+                            state.authState.email ?: "Supabase"
                         } else {
-                            "本地离线档案"
+                            strings.offlineProfile
                         },
                         style = MaterialTheme.typography.labelMedium,
                         color = colors.muted,
@@ -272,14 +274,14 @@ fun ProfileScreen(
                 }
             }
 
-            // Inline Stats Strip (XX 参战 · XX 艺人 · XX 会场)
+            // Inline Stats Strip
             Row(
                 horizontalArrangement = Arrangement.spacedBy(22.dp),
                 verticalAlignment = Alignment.Bottom,
             ) {
-                ProfileInlineCount(value = state.totalEvents.toString(), label = "参战")
-                ProfileInlineCount(value = state.uniqueArtists.toString(), label = "艺人")
-                ProfileInlineCount(value = state.uniqueVenues.toString(), label = "会场")
+                ProfileInlineCount(value = state.totalEvents.toString(), label = strings.statEvents)
+                ProfileInlineCount(value = state.uniqueArtists.toString(), label = strings.statArtists)
+                ProfileInlineCount(value = state.uniqueVenues.toString(), label = strings.statVenues)
             }
 
             Text(
@@ -311,7 +313,7 @@ fun ProfileScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = "参战海报生成",
+                            text = strings.sharePoster,
                             style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
                             color = colors.ink,
                         )
@@ -347,9 +349,9 @@ fun ProfileScreen(
                     ) {
                         Text(
                             text = when {
-                                state.isBusy -> "同步中…"
-                                state.authState.isSignedIn -> "立即云端同步"
-                                else -> "登录云同步"
+                                state.isBusy -> strings.syncing
+                                state.authState.isSignedIn -> strings.syncCloudNow
+                                else -> strings.signInCloud
                             },
                             style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
                             color = if (state.isBusy) colors.accent else colors.ink,
@@ -398,7 +400,7 @@ fun ProfileScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = "参战足迹",
+                            text = strings.footprintSection,
                             style = MaterialTheme.typography.titleMedium,
                             color = colors.ink,
                         )
@@ -495,6 +497,7 @@ private fun ProfileInlineCount(
     label: String,
 ) {
     val colors = LocalStageLogColors.current
+    val strings = LocalStageLogStrings.current
     Row(
         verticalAlignment = Alignment.Bottom,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -522,6 +525,7 @@ private fun ProfileMetricColumn(
     label: String,
 ) {
     val colors = LocalStageLogColors.current
+    val strings = LocalStageLogStrings.current
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(
             text = value,

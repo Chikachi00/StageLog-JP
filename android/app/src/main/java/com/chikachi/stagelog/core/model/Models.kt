@@ -100,6 +100,9 @@ data class BuiltInVenue(
     val capacity: Int? = null,
     val supportedSeatMap: Boolean = false,
 ) {
+    /** Prefer authentic Japanese Kanji/Kana name for display; keep Romaji & Chinese for search/tags. */
+    fun displayName(): String = nameJa?.takeIf { it.isNotBlank() } ?: name
+
     fun matchScore(query: String): Int {
         val q = query.trim()
         if (q.isEmpty()) return 1

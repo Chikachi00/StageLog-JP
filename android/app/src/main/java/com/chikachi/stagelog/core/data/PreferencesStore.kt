@@ -9,6 +9,8 @@ import com.chikachi.stagelog.core.designsystem.StageLogThemeMode
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -25,6 +27,8 @@ class PreferencesStore @Inject constructor(
     private val profileNicknameKey = stringPreferencesKey("profile_nickname")
     private val profileBioKey = stringPreferencesKey("profile_bio")
     private val profileAvatarPathKey = stringPreferencesKey("profile_avatar_path")
+    private val appIconStyleKey = stringPreferencesKey("app_icon_style")
+    private val venueIconsJsonKey = stringPreferencesKey("venue_icons_json")
 
     val themeMode: Flow<StageLogThemeMode> = context.settingsDataStore.data.map { prefs ->
         val raw = prefs[themeKey]
@@ -55,6 +59,19 @@ class PreferencesStore @Inject constructor(
         prefs[profileAvatarPathKey].orEmpty()
     }
 
+    val appIconStyle: Flow<String> = context.settingsDataStore.data.map { prefs ->
+        prefs[appIconStyleKey]?.takeIf { it.isNotBlank() } ?: "classic"
+    }
+
+    val venueIcons: Flow<Map<String, String>> = context.settingsDataStore.data.map { prefs ->
+        val raw = prefs[venueIconsJsonKey]
+        if (raw.isNullOrBlank()) {
+            emptyMap()
+        } else {
+            runCatching { Json.decodeFromString<Map<String, String>>(raw) }.getOrDefault(emptyMap())
+        }
+    }
+
     suspend fun setThemeMode(mode: StageLogThemeMode) {
         context.settingsDataStore.edit { it[themeKey] = mode.id }
     }
@@ -80,5 +97,23 @@ class PreferencesStore @Inject constructor(
 
     suspend fun setProfileAvatarPath(path: String) {
         context.settingsDataStore.edit { it[profileAvatarPathKey] = path }
+    }
+
+    suspend fun setAppIconStyle(styleId: String) {
+        context.settingsDataStore.edit { it[appIconStyleKey] = styleId }
+    }
+
+    suspend fun setVenueIcon(venueId: String, icon: String?) {
+        context.settingsDataStore.edit { prefs ->
+            val current = prefs[venueIconsJsonKey]?.let { raw ->
+                runCatching { Json.decodeFromString<Map<String, String>>(raw) }.getOrDefault(emptyMap())
+            }.orEmpty().toMutableMap()
+            if (icon.isNullOrBlank()) {
+                current.remove(venueId)
+            } else {
+                current[venueId] = icon.trim()
+            }
+            prefs[venueIconsJsonKey] = Json.encodeToString(current)
+        }
     }
 }

@@ -108,6 +108,8 @@ import coil3.compose.AsyncImage
 import com.chikachi.stagelog.core.designsystem.FloatingNavItem
 import com.chikachi.stagelog.core.designsystem.FloatingPillNavBar
 import com.chikachi.stagelog.core.designsystem.LocalStageLogColors
+import com.chikachi.stagelog.core.designsystem.LocalStageLogStrings
+import com.chikachi.stagelog.core.designsystem.StageLogStrings
 import com.chikachi.stagelog.core.designsystem.StageLogTheme
 import com.chikachi.stagelog.core.designsystem.StageLogThemeMode
 import com.chikachi.stagelog.core.model.SampleEvents
@@ -151,7 +153,15 @@ private enum class MainTab(
     CALENDAR("日历", Icons.Outlined.CalendarMonth, Icons.Filled.CalendarMonth),
     TICKETS("票务", Icons.AutoMirrored.Outlined.ReceiptLong, Icons.AutoMirrored.Filled.ReceiptLong),
     EXPLORE("足迹", Icons.Outlined.Map, Icons.Filled.Map),
-    INSIGHTS("洞察", Icons.Outlined.BarChart, Icons.Filled.BarChart),
+    INSIGHTS("洞察", Icons.Outlined.BarChart, Icons.Filled.BarChart);
+
+    fun localizedLabel(strings: StageLogStrings): String = when (this) {
+        EVENTS -> strings.tabEvents
+        CALENDAR -> strings.tabCalendar
+        TICKETS -> strings.tabTickets
+        EXPLORE -> strings.tabExplore
+        INSIGHTS -> strings.tabInsights
+    }
 }
 
 private enum class RootRoute {
@@ -345,8 +355,10 @@ private fun StageLogRoot(
     StageLogTheme(
         mode = settingsState.themeMode,
         dynamicColor = settingsState.dynamicColorEnabled,
+        languageCode = settingsState.languageCode,
     ) {
         val colors = LocalStageLogColors.current
+        val strings = LocalStageLogStrings.current
         pendingMultiDayImport?.let { pending ->
             AlertDialog(
                 onDismissRequest = { pendingMultiDayImport = null },
@@ -597,7 +609,7 @@ private fun StageLogRoot(
                                     Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back")
                                 }
                             },
-                            title = { Text("系统设置", style = MaterialTheme.typography.titleMedium) },
+                            title = { Text(strings.settingsTitle, style = MaterialTheme.typography.titleMedium) },
                         )
                     },
                 ) { innerPadding ->
@@ -606,6 +618,7 @@ private fun StageLogRoot(
                         onToggleDynamicColor = settingsViewModel::setDynamicColorEnabled,
                         onToggleAdvancedMaterial = settingsViewModel::setAdvancedMaterialEnabled,
                         onSelectTheme = settingsViewModel::setThemeMode,
+                        onSelectAppIcon = settingsViewModel::setAppIcon,
                         onSelectLanguage = settingsViewModel::setLanguageCode,
                         onSignInWithGoogle = settingsViewModel::signInWithGoogle,
                         onSignIn = settingsViewModel::signIn,
@@ -620,8 +633,8 @@ private fun StageLogRoot(
                 RootRoute.SHELL -> {
             var isChromeVisible by remember { mutableStateOf(true) }
             val hazeState = remember { HazeState() }
-            val navItems = remember {
-                MainTab.entries.map { FloatingNavItem(it, it.label, it.icon, it.activeIcon) }
+            val navItems = remember(strings) {
+                MainTab.entries.map { FloatingNavItem(it, it.localizedLabel(strings), it.icon, it.activeIcon) }
             }
             val nestedScrollConnection = remember {
                 object : NestedScrollConnection {
@@ -644,7 +657,7 @@ private fun StageLogRoot(
                 containerColor = colors.canvas,
                 topBar = {
                     StageLogTopChrome(
-                        title = currentTab.label,
+                        title = currentTab.localizedLabel(strings),
                         avatarPath = settingsState.profileAvatarPath,
                         nickname = settingsState.profileNickname,
                         onOpenProfile = { isProfileOpen = true },
@@ -799,6 +812,7 @@ private fun StageLogRoot(
                                             editorViewModel.selectOnlineVenue(place)
                                             isEditingEvent = true
                                         },
+                                        onSetVenueIcon = exploreViewModel::setVenueIcon,
                                     )
                                 }
 

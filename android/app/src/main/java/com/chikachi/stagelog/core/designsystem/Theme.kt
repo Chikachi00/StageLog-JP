@@ -127,6 +127,7 @@ private val StageLogTypography = Typography(
 fun StageLogTheme(
     mode: StageLogThemeMode = StageLogThemeMode.CLASSIC,
     dynamicColor: Boolean = false,
+    languageCode: String = "zh",
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
@@ -193,7 +194,10 @@ fun StageLogTheme(
         scheme to preset
     }
 
-    CompositionLocalProvider(LocalStageLogColors provides extended) {
+    CompositionLocalProvider(
+        LocalStageLogColors provides extended,
+        LocalStageLogStrings provides stageLogStringsFor(languageCode),
+    ) {
         MaterialTheme(
             colorScheme = colorScheme,
             typography = StageLogTypography,

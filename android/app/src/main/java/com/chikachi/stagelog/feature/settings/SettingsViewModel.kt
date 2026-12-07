@@ -1,6 +1,8 @@
 package com.chikachi.stagelog.feature.settings
 
+import android.content.ComponentName
 import android.content.Context
+import android.content.pm.PackageManager
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -37,6 +39,7 @@ data class SettingsUiState(
     val dynamicColorEnabled: Boolean = false,
     val advancedMaterialEnabled: Boolean = true,
     val themeMode: StageLogThemeMode = StageLogThemeMode.CLASSIC,
+    val appIconId: String = "classic",
     val languageCode: String = "zh",
     val profileNickname: String = "StageLog 旅人",
     val profileBio: String = "这位旅人选择保持神秘",
@@ -71,6 +74,7 @@ class SettingsViewModel @Inject constructor(
         val dynamicColor: Boolean,
         val advancedMaterial: Boolean,
         val theme: StageLogThemeMode,
+        val appIconId: String,
         val lang: String,
     )
 
@@ -103,9 +107,10 @@ class SettingsViewModel @Inject constructor(
             preferencesStore.dynamicColorEnabled,
             preferencesStore.advancedMaterialEnabled,
             preferencesStore.themeMode,
+            preferencesStore.appIconStyle,
             preferencesStore.languageCode,
-        ) { dynamicColor, advancedMaterial, theme, lang ->
-            AppearancePrefs(dynamicColor, advancedMaterial, theme, lang)
+        ) { dynamicColor, advancedMaterial, theme, iconId, lang ->
+            AppearancePrefs(dynamicColor, advancedMaterial, theme, iconId, lang)
         },
         combine(
             preferencesStore.profileNickname,
@@ -146,6 +151,7 @@ class SettingsViewModel @Inject constructor(
             dynamicColorEnabled = prefs.dynamicColor,
             advancedMaterialEnabled = prefs.advancedMaterial,
             themeMode = prefs.theme,
+            appIconId = prefs.appIconId,
             languageCode = prefs.lang,
             profileNickname = profile.nickname,
             profileBio = profile.bio,
@@ -189,6 +195,36 @@ class SettingsViewModel @Inject constructor(
     fun setLanguageCode(code: String) {
         viewModelScope.launch {
             preferencesStore.setLanguageCode(code)
+        }
+    }
+
+    fun setAppIcon(iconId: String) {
+        val aliasByIcon = mapOf(
+            "classic" to "com.chikachi.stagelog.MainActivityClassic",
+            "sakura" to "com.chikachi.stagelog.MainActivitySakura",
+            "ocean" to "com.chikachi.stagelog.MainActivityOcean",
+            "night" to "com.chikachi.stagelog.MainActivityNight",
+        )
+        val targetAlias = aliasByIcon[iconId] ?: return
+        viewModelScope.launch {
+            preferencesStore.setAppIconStyle(iconId)
+            runCatching {
+                val pm = appContext.packageManager
+                // Enable target alias first so launcher always retains a valid MAIN activity
+                pm.setComponentEnabledSetting(
+                    ComponentName(appContext, targetAlias),
+                    PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+                    PackageManager.DONT_KILL_APP,
+                )
+                aliasByIcon.values.filter { it != targetAlias }.forEach { other ->
+                    pm.setComponentEnabledSetting(
+                        ComponentName(appContext, other),
+                        PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                        PackageManager.DONT_KILL_APP,
+                    )
+                }
+            }
+            message.value = "桌面图标已切换，返回桌面片刻后生效"
         }
     }
 
