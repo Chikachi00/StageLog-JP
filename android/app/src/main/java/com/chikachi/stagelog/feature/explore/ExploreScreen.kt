@@ -10,11 +10,14 @@ import android.graphics.Typeface
 import android.graphics.drawable.BitmapDrawable
 import android.view.MotionEvent
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -342,69 +345,88 @@ fun ExploreScreen(
                                 }
                             }
 
-                            // Floating bottom focused venue card
-                            focusedPin?.let { selected ->
-                                Surface(
-                                    shape = RoundedCornerShape(18.dp),
-                                    color = colors.surface.copy(alpha = 0.95f),
-                                    border = BorderStroke(1.dp, colors.accent.copy(alpha = 0.4f)),
-                                    shadowElevation = 6.dp,
-                                    modifier = Modifier
-                                        .align(Alignment.BottomCenter)
-                                        .fillMaxWidth()
-                                        .padding(12.dp),
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically,
+                            // Floating bottom focused venue card with smooth slide + crossfade
+                            var lastFocusedPin by remember { mutableStateOf<FootprintPin?>(null) }
+                            if (focusedPin != null) {
+                                lastFocusedPin = focusedPin
+                            }
+                            AnimatedVisibility(
+                                visible = focusedPin != null,
+                                enter = slideInVertically(tween(210, easing = FastOutSlowInEasing)) { it / 2 } + fadeIn(tween(180)),
+                                exit = slideOutVertically(tween(160, easing = FastOutSlowInEasing)) { it / 2 } + fadeOut(tween(130)),
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .fillMaxWidth()
+                                    .padding(12.dp),
+                            ) {
+                                lastFocusedPin?.let { shownPin ->
+                                    Surface(
+                                        shape = RoundedCornerShape(18.dp),
+                                        color = colors.surface.copy(alpha = 0.96f),
+                                        border = BorderStroke(1.dp, colors.accent.copy(alpha = 0.4f)),
+                                        shadowElevation = 6.dp,
+                                        modifier = Modifier.fillMaxWidth(),
                                     ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = selected.venueName,
-                                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                                                color = colors.ink,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                            Text(
-                                                text = "${selected.city}, ${selected.country}" +
-                                                    if (selected.latestDate.isNotBlank()) " · 最近 ${selected.latestDate}" else "",
-                                                style = MaterialTheme.typography.labelMedium,
-                                                color = colors.muted,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                        }
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            Surface(
-                                                onClick = {
-                                                    customEmojiDraft = selected.customIcon.orEmpty()
-                                                    iconEditingPin = selected
-                                                },
-                                                shape = CircleShape,
-                                                color = colors.surfaceSubtle,
-                                                border = BorderStroke(0.8.dp, colors.line),
+                                        AnimatedContent(
+                                            targetState = shownPin,
+                                            transitionSpec = {
+                                                fadeIn(tween(150)) togetherWith fadeOut(tween(110))
+                                            },
+                                            label = "focused-pin-card",
+                                        ) { selected ->
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically,
                                             ) {
-                                                Text(
-                                                    text = if (selected.customIcon.isNullOrBlank()) strings.changeIcon else "${selected.customIcon}",
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                    color = colors.ink,
-                                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
-                                                )
-                                            }
-                                            Surface(
-                                                onClick = { focusedPin = null },
-                                                shape = CircleShape,
-                                                color = colors.accentSoft,
-                                            ) {
-                                                Text(
-                                                    text = "${selected.visitCount} ${strings.showsUnit} · ${strings.showAllOverview}",
-                                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                                    color = colors.accent,
-                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                                )
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text(
+                                                        text = selected.venueName,
+                                                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                                                        color = colors.ink,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                    )
+                                                    Text(
+                                                        text = "${selected.city}, ${selected.country}" +
+                                                            if (selected.latestDate.isNotBlank()) " · ${selected.latestDate}" else "",
+                                                        style = MaterialTheme.typography.labelMedium,
+                                                        color = colors.muted,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                    )
+                                                }
+                                                Spacer(modifier = Modifier.width(8.dp))
+                                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                    Surface(
+                                                        onClick = {
+                                                            customEmojiDraft = selected.customIcon.orEmpty()
+                                                            iconEditingPin = selected
+                                                        },
+                                                        shape = CircleShape,
+                                                        color = colors.surfaceSubtle,
+                                                        border = BorderStroke(0.8.dp, colors.line),
+                                                    ) {
+                                                        Text(
+                                                            text = if (selected.customIcon.isNullOrBlank()) strings.changeIcon else "${selected.customIcon}",
+                                                            style = MaterialTheme.typography.labelMedium,
+                                                            color = colors.ink,
+                                                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                                                        )
+                                                    }
+                                                    Surface(
+                                                        onClick = { focusedPin = null },
+                                                        shape = CircleShape,
+                                                        color = colors.accentSoft,
+                                                    ) {
+                                                        Text(
+                                                            text = "${selected.visitCount} ${strings.showsUnit} · ${strings.showAllOverview}",
+                                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                                            color = colors.accent,
+                                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                                        )
+                                                    }
+                                                }
                                             }
                                         }
                                     }
@@ -1035,10 +1057,12 @@ private fun FootprintInteractiveMap(
             setTileSource(if (isDark) ESRI_DARK_BASE else ESRI_LIGHT_BASE)
             setMultiTouchControls(true)
             zoomController.setVisibility(CustomZoomButtonsController.Visibility.NEVER)
-            isTilesScaledToDpi = true
+            // Keep raster tiles crisp on high-DPI displays instead of stretching 3x into giant blurry text
+            isTilesScaledToDpi = false
+            tilesScaleFactor = 1.2f
             minZoomLevel = 2.0
             maxZoomLevel = 16.0
-            controller.setZoom(6.0)
+            controller.setZoom(8.5)
             controller.setCenter(GeoPoint(35.6812, 139.7671))
             setOnTouchListener { view, event ->
                 when (event.actionMasked) {
@@ -1060,6 +1084,15 @@ private fun FootprintInteractiveMap(
         }
     }
 
+    // Persistent overlay caches so tapping markers never tears down tiles or redraws unchanged pins
+    val markerCache = remember { mutableMapOf<String, Marker>() }
+    val drawableCache = remember { mutableMapOf<String, BitmapDrawable>() }
+    var activeRefOverlay by remember { mutableStateOf<TilesOverlay?>(null) }
+    var activeRouteOverlay by remember { mutableStateOf<Polyline?>(null) }
+    var lastRouteSig by remember { mutableStateOf("") }
+    var lastCameraKey by remember { mutableStateOf<String?>(null) }
+    var lastThemeKey by remember { mutableStateOf("") }
+
     Box(
         modifier = modifier
             .background(if (isDark) Color(0xFF1A1C22) else Color(0xFFEFF1F4)),
@@ -1067,89 +1100,153 @@ private fun FootprintInteractiveMap(
         AndroidView(
             factory = { mapView },
             update = { mv ->
+                val density = context.resources.displayMetrics.density
+                val themeSig = "$isDark|$accentArgb|$surfaceArgb"
+                if (lastThemeKey != themeSig) {
+                    drawableCache.clear()
+                    lastThemeKey = themeSig
+                }
+
+                // 1) Base & reference tile layers (only swap on Light/Dark change — zero flicker!)
                 val targetBase = if (isDark) ESRI_DARK_BASE else ESRI_LIGHT_BASE
                 if (mv.tileProvider.tileSource.name() != targetBase.name()) {
                     mv.setTileSource(targetBase)
                 }
-                mv.overlayManager.tilesOverlay.setColorFilter(null)
-                mv.overlays.clear()
-                mv.overlays.add(refOverlay)
-                val density = context.resources.displayMetrics.density
-
-                // Pilgrimage route line (chronological)
-                if (routePins.size >= 2) {
-                    val line = Polyline(mv).apply {
-                        setPoints(routePins.map { GeoPoint(it.latitude, it.longitude) })
-                        outlinePaint.color = android.graphics.Color.argb(
-                            135,
-                            android.graphics.Color.red(accentArgb),
-                            android.graphics.Color.green(accentArgb),
-                            android.graphics.Color.blue(accentArgb),
-                        )
-                        outlinePaint.strokeWidth = 2.6f * density
-                        outlinePaint.strokeCap = Paint.Cap.ROUND
-                        outlinePaint.pathEffect = android.graphics.DashPathEffect(
-                            floatArrayOf(10f * density, 7f * density),
-                            0f,
-                        )
-                    }
-                    mv.overlays.add(line)
+                if (activeRefOverlay !== refOverlay) {
+                    activeRefOverlay?.let { mv.overlays.remove(it) }
+                    mv.overlays.add(0, refOverlay)
+                    activeRefOverlay = refOverlay
                 }
 
-                // Custom capsule markers with vertical stagger for closely clustered venues
-                val placedCoords = mutableListOf<Pair<Double, Double>>()
+                // 2) Route polyline (only rebuild when route points or theme actually change)
+                val routeSig = routePins.joinToString("|") { "${it.venueId}:${it.latitude}:${it.longitude}" } + "|$accentArgb"
+                if (routeSig != lastRouteSig) {
+                    activeRouteOverlay?.let { mv.overlays.remove(it) }
+                    activeRouteOverlay = if (routePins.size >= 2) {
+                        Polyline(mv).apply {
+                            setPoints(routePins.map { GeoPoint(it.latitude, it.longitude) })
+                            outlinePaint.color = android.graphics.Color.argb(
+                                135,
+                                android.graphics.Color.red(accentArgb),
+                                android.graphics.Color.green(accentArgb),
+                                android.graphics.Color.blue(accentArgb),
+                            )
+                            outlinePaint.strokeWidth = 2.6f * density
+                            outlinePaint.strokeCap = Paint.Cap.ROUND
+                            outlinePaint.pathEffect = android.graphics.DashPathEffect(
+                                floatArrayOf(10f * density, 7f * density),
+                                0f,
+                            )
+                        }.also { line ->
+                            val insertIdx = if (mv.overlays.isNotEmpty()) 1 else 0
+                            mv.overlays.add(insertIdx, line)
+                        }
+                    } else {
+                        null
+                    }
+                    lastRouteSig = routeSig
+                }
+
+                // 3) Incremental marker updates (reuse existing Marker objects & cached Bitmaps)
+                val currentIds = pins.map { it.venueId }.toSet()
+                val staleIds = markerCache.keys.filter { it !in currentIds }
+                staleIds.forEach { staleId ->
+                    markerCache.remove(staleId)?.let { mv.overlays.remove(it) }
+                }
+
+                var focusedMarkerToRaise: Marker? = null
                 pins.forEach { pin ->
-                    val nearbyCount = placedCoords.count { (la, lo) ->
-                        kotlin.math.abs(la - pin.latitude) < 0.03 && kotlin.math.abs(lo - pin.longitude) < 0.03
-                    }
-                    placedCoords.add(pin.latitude to pin.longitude)
-                    val anchorV = when {
-                        nearbyCount == 0 -> Marker.ANCHOR_CENTER
-                        nearbyCount % 2 == 1 -> 1.15f
-                        else -> -0.15f
-                    }
                     val isFocused = focusedPin?.venueId == pin.venueId
-                    val pillDrawable = createCapsulePinDrawable(
-                        context = context,
-                        label = pin.venueName,
-                        count = pin.visitCount,
-                        customIcon = pin.customIcon,
-                        isFocused = isFocused,
-                        accentArgb = accentArgb,
-                        surfaceArgb = surfaceArgb,
-                        inkArgb = inkArgb,
-                        lineArgb = lineArgb,
-                    )
-                    val marker = Marker(mv).apply {
-                        position = GeoPoint(pin.latitude, pin.longitude)
-                        title = pin.venueName
-                        snippet = "${pin.city} · ${pin.visitCount} 场"
-                        icon = pillDrawable
-                        setAnchor(Marker.ANCHOR_CENTER, anchorV)
-                        setOnMarkerClickListener { _, _ ->
-                            onSelectPin(pin)
-                            true
+                    val cacheKey = "${pin.venueId}|${pin.venueName}|${pin.visitCount}|${pin.customIcon.orEmpty()}|$isFocused"
+                    val pinDrawable = drawableCache.getOrPut(cacheKey) {
+                        if (isFocused) {
+                            createCapsulePinDrawable(
+                                context = context,
+                                label = pin.venueName,
+                                count = pin.visitCount,
+                                customIcon = pin.customIcon,
+                                isFocused = true,
+                                accentArgb = accentArgb,
+                                surfaceArgb = surfaceArgb,
+                                inkArgb = inkArgb,
+                                lineArgb = lineArgb,
+                            )
+                        } else {
+                            createCompactBadgePinDrawable(
+                                context = context,
+                                count = pin.visitCount,
+                                customIcon = pin.customIcon,
+                                accentArgb = accentArgb,
+                                surfaceArgb = surfaceArgb,
+                            )
                         }
                     }
-                    mv.overlays.add(marker)
+
+                    val marker = markerCache.getOrPut(pin.venueId) {
+                        Marker(mv).apply {
+                            setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
+                            mv.overlays.add(this)
+                        }
+                    }
+                    marker.position = GeoPoint(pin.latitude, pin.longitude)
+                    marker.title = pin.venueName
+                    marker.snippet = "${pin.city} · ${pin.visitCount} 场"
+                    if (marker.icon !== pinDrawable) {
+                        marker.icon = pinDrawable
+                    }
+                    marker.setOnMarkerClickListener { _, _ ->
+                        onSelectPin(pin)
+                        true
+                    }
+                    if (isFocused) {
+                        focusedMarkerToRaise = marker
+                    }
                 }
 
-                when {
-                    focusedPin != null -> {
-                        mv.controller.animateTo(GeoPoint(focusedPin.latitude, focusedPin.longitude), 13.5, 420L)
+                // Bring focused marker to front so its capsule always renders above other dots
+                focusedMarkerToRaise?.let { topMarker ->
+                    if (mv.overlays.lastOrNull() !== topMarker) {
+                        mv.overlays.remove(topMarker)
+                        mv.overlays.add(topMarker)
                     }
-                    pins.size == 1 -> {
-                        mv.controller.setZoom(12.2)
-                        mv.controller.setCenter(GeoPoint(pins.first().latitude, pins.first().longitude))
-                    }
-                    pins.size > 1 -> {
-                        val north = pins.maxOf { it.latitude } + 0.7
-                        val south = pins.minOf { it.latitude } - 0.7
-                        val east = pins.maxOf { it.longitude } + 0.7
-                        val west = pins.minOf { it.longitude } - 0.7
-                        mv.post {
-                            runCatching {
-                                mv.zoomToBoundingBox(BoundingBox(north, east, south, west), false, (40 * density).toInt())
+                }
+
+                // 4) Smooth camera glide ONLY when camera target actually changes
+                val cameraKey = focusedPin?.let { "PIN:${it.venueId}" }
+                    ?: "ALL:${pins.joinToString(",") { it.venueId }}"
+                if (cameraKey != lastCameraKey) {
+                    val isInitialCamera = lastCameraKey == null
+                    lastCameraKey = cameraKey
+                    when {
+                        focusedPin != null -> {
+                            val targetZoom = mv.zoomLevelDouble.coerceIn(11.8, 13.8)
+                            mv.controller.animateTo(
+                                GeoPoint(focusedPin.latitude, focusedPin.longitude),
+                                targetZoom,
+                                500L,
+                            )
+                        }
+                        pins.size == 1 -> {
+                            val pt = GeoPoint(pins.first().latitude, pins.first().longitude)
+                            if (isInitialCamera) {
+                                mv.controller.setZoom(12.2)
+                                mv.controller.setCenter(pt)
+                            } else {
+                                mv.controller.animateTo(pt, 12.2, 480L)
+                            }
+                        }
+                        pins.size > 1 -> {
+                            val minLat = pins.minOf { it.latitude }
+                            val maxLat = pins.maxOf { it.latitude }
+                            val minLon = pins.minOf { it.longitude }
+                            val maxLon = pins.maxOf { it.longitude }
+                            val latPad = ((maxLat - minLat) * 0.42).coerceIn(0.06, 0.45)
+                            val lonPad = ((maxLon - minLon) * 0.42).coerceIn(0.06, 0.45)
+                            val bbox = BoundingBox(maxLat + latPad, maxLon + lonPad, minLat - latPad, minLon - lonPad)
+                            mv.post {
+                                runCatching {
+                                    mv.zoomToBoundingBox(bbox, !isInitialCamera, (48 * density).toInt())
+                                }
                             }
                         }
                     }
@@ -1159,6 +1256,62 @@ private fun FootprintInteractiveMap(
             modifier = Modifier.fillMaxSize(),
         )
     }
+}
+
+private fun createCompactBadgePinDrawable(
+    context: Context,
+    count: Int,
+    customIcon: String?,
+    accentArgb: Int,
+    surfaceArgb: Int,
+): BitmapDrawable {
+    val d = context.resources.displayMetrics.density
+    val badgeSize = 26f * d
+    val haloSize = 38f * d
+    val bmpSize = haloSize.roundToInt().coerceAtLeast(1)
+    val bitmap = Bitmap.createBitmap(bmpSize, bmpSize, Bitmap.Config.ARGB_8888)
+    val canvas = android.graphics.Canvas(bitmap)
+    val cx = bmpSize / 2f
+    val cy = bmpSize / 2f
+
+    // Soft outer glow halo
+    val haloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.argb(
+            48,
+            android.graphics.Color.red(accentArgb),
+            android.graphics.Color.green(accentArgb),
+            android.graphics.Color.blue(accentArgb),
+        )
+    }
+    canvas.drawCircle(cx, cy, haloSize / 2f - 1f * d, haloPaint)
+
+    // Crisp white ring + accent core (or white card when showing custom emoji)
+    val hasEmoji = !customIcon.isNullOrBlank()
+    val corePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = if (hasEmoji) surfaceArgb else accentArgb
+        setShadowLayer(2.5f * d, 0f, 1.2f * d, android.graphics.Color.argb(55, 0, 0, 0))
+    }
+    canvas.drawCircle(cx, cy, badgeSize / 2f, corePaint)
+
+    val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 2f * d
+        color = if (hasEmoji) accentArgb else android.graphics.Color.WHITE
+    }
+    canvas.drawCircle(cx, cy, badgeSize / 2f, ringPaint)
+
+    val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.WHITE
+        textSize = if (hasEmoji) 12.5f * d else 11f * d
+        textAlign = Paint.Align.CENTER
+        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+    }
+    val label = if (hasEmoji) customIcon!! else count.toString()
+    val fm = textPaint.fontMetrics
+    val textY = cy - (fm.ascent + fm.descent) / 2f
+    canvas.drawText(label, cx, textY, textPaint)
+
+    return BitmapDrawable(context.resources, bitmap)
 }
 
 private fun createCapsulePinDrawable(

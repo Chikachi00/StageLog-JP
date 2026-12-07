@@ -18,6 +18,7 @@ import type { UserProfile } from "../types/profile";
 import type { AppTheme } from "../types/theme";
 import type { TicketApplication } from "../types/ticket";
 import type { CustomVenue } from "../types/venue";
+import { useUserSettings } from "../context/UserSettingsContext";
 import { MobileMenuDrawer } from "./MobileMenuDrawer";
 
 export type AppView =
@@ -113,6 +114,7 @@ export function Header({
   onImportBackup,
 }: HeaderProps) {
   const { t } = useTranslation();
+  const { avatarUrl } = useUserSettings();
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const drawerTriggerRef = useRef<HTMLButtonElement | null>(null);
   const navRef = useRef<HTMLElement | null>(null);
@@ -219,7 +221,11 @@ export function Header({
           aria-label={t("nav.settings")}
           onClick={(event) => openDrawer(event.currentTarget)}
         >
-          <SlidersHorizontal size={16} aria-hidden="true" />
+          {avatarUrl ? (
+            <img src={avatarUrl} alt="Avatar" className="header-avatar-thumb header-avatar-thumb--mobile" />
+          ) : (
+            <SlidersHorizontal size={16} aria-hidden="true" />
+          )}
         </button>
       </div>
 
@@ -285,7 +291,13 @@ export function Header({
             }`}
             aria-hidden="true"
           />
-          {isCloudMode ? <Cloud size={15} aria-hidden="true" /> : <HardDrive size={15} aria-hidden="true" />}
+          {avatarUrl ? (
+            <img src={avatarUrl} alt="Avatar" className="header-avatar-thumb" />
+          ) : isCloudMode ? (
+            <Cloud size={15} aria-hidden="true" />
+          ) : (
+            <HardDrive size={15} aria-hidden="true" />
+          )}
           <span className="header-settings-pill__label">
             {isCloudMode ? t("auth.cloudMode") : t("auth.localMode")}
           </span>

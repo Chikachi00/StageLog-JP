@@ -14,11 +14,37 @@ interface UserSettingsContextValue {
   profileError: string;
   theme: AppTheme;
   language: AppLanguage;
+  avatarUrl: string;
   updateThemeSetting: (theme: AppTheme) => Promise<void>;
   updateLanguageSetting: (language: AppLanguage) => Promise<void>;
-  saveProfile: (updates: Pick<UserProfile, "displayName" | "username" | "homeRegion">) => Promise<void>;
+  updateAvatar: (dataUrl: string) => Promise<void>;
+  saveProfile: (updates: Pick<UserProfile, "displayName" | "username" | "homeRegion" | "avatarUrl">) => Promise<void>;
   reloadProfile: () => Promise<void>;
 }
+
+const LOCAL_AVATAR_STORAGE_KEY = "stagelog_local_avatar_v1";
+
+const getLocalAvatar = (): string => {
+  if (typeof window === "undefined") return "";
+  try {
+    return window.localStorage.getItem(LOCAL_AVATAR_STORAGE_KEY) || "";
+  } catch {
+    return "";
+  }
+};
+
+const setLocalAvatar = (value: string) => {
+  if (typeof window === "undefined") return;
+  try {
+    if (!value) {
+      window.localStorage.removeItem(LOCAL_AVATAR_STORAGE_KEY);
+    } else {
+      window.localStorage.setItem(LOCAL_AVATAR_STORAGE_KEY, value);
+    }
+  } catch {
+    // ignore storage quota errors
+  }
+};
 
 const UserSettingsContext = createContext<UserSettingsContextValue | undefined>(undefined);
 
@@ -72,6 +98,8 @@ export function UserSettingsProvider({ children }: { children: ReactNode }) {
   const [profileError, setProfileError] = useState("");
   const [theme, setTheme] = useState<AppTheme>(() => getLocalTheme());
   const [language, setLanguage] = useState<AppLanguage>(() => getLocalLanguage());
+  const [localAvatar, setLocalAvatarState] = useState<string>(() => getLocalAvatar());
+  const avatarUrl = profile?.avatarUrl || localAvatar;
 
   const applyLanguage = useCallback(
     (nextLanguage: AppLanguage) => {
@@ -171,8 +199,27 @@ export function UserSettingsProvider({ children }: { children: ReactNode }) {
     [applyLanguage, isSupabaseConfigured, profile?.email, theme, user],
   );
 
+  const updateAvatar = useCallback(
+    async (dataUrl: string) => {
+      setLocalAvatarState(dataUrl);
+      setLocalAvatar(dataUrl);
+
+      if (user && isSupabaseConfigured) {
+        const updatedProfile = await updateProfile(user.id, {
+          avatarUrl: dataUrl || undefined,
+          email: user.email ?? profile?.email,
+          language,
+          theme,
+        });
+        setProfile(updatedProfile);
+        setProfileError("");
+      }
+    },
+    [isSupabaseConfigured, language, profile?.email, theme, user],
+  );
+
   const saveProfile = useCallback(
-    async (updates: Pick<UserProfile, "displayName" | "username" | "homeRegion">) => {
+    async (updates: Pick<UserProfile, "displayName" | "username" | "homeRegion" | "avatarUrl">) => {
       if (!user || !isSupabaseConfigured) {
         return;
       }
@@ -196,12 +243,15 @@ export function UserSettingsProvider({ children }: { children: ReactNode }) {
       profileError,
       theme,
       language,
+      avatarUrl,
       updateThemeSetting,
       updateLanguageSetting,
+      updateAvatar,
       saveProfile,
       reloadProfile,
     }),
     [
+      avatarUrl,
       language,
       profile,
       profileError,
@@ -209,6 +259,7 @@ export function UserSettingsProvider({ children }: { children: ReactNode }) {
       reloadProfile,
       saveProfile,
       theme,
+      updateAvatar,
       updateLanguageSetting,
       updateThemeSetting,
     ],

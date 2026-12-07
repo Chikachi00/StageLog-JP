@@ -28,6 +28,52 @@ import java.io.File
 import java.time.LocalDate
 import javax.inject.Inject
 
+object AppIconSwitcher {
+    private val aliasByIcon = mapOf(
+        "classic" to "com.chikachi.stagelog.MainActivityClassic",
+        "sakura" to "com.chikachi.stagelog.MainActivitySakura",
+        "ocean" to "com.chikachi.stagelog.MainActivityOcean",
+        "night" to "com.chikachi.stagelog.MainActivityNight",
+    )
+
+    fun applyIfNeeded(context: Context, iconId: String) {
+        val targetAlias = aliasByIcon[iconId] ?: return
+        runCatching {
+            val pm = context.packageManager
+            val targetCn = ComponentName(context, targetAlias)
+            val currentTargetState = pm.getComponentEnabledSetting(targetCn)
+            val isTargetAlreadyEnabled = currentTargetState == PackageManager.COMPONENT_ENABLED_STATE_ENABLED ||
+                (currentTargetState == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT && iconId == "classic")
+
+            val othersToDisable = aliasByIcon.entries
+                .filter { it.value != targetAlias }
+                .map { (id, cls) -> id to ComponentName(context, cls) }
+                .filter { (id, cn) ->
+                    val st = pm.getComponentEnabledSetting(cn)
+                    st == PackageManager.COMPONENT_ENABLED_STATE_ENABLED ||
+                        (st == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT && id == "classic")
+                }
+
+            if (isTargetAlreadyEnabled && othersToDisable.isEmpty()) return
+
+            if (!isTargetAlreadyEnabled) {
+                pm.setComponentEnabledSetting(
+                    targetCn,
+                    PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+                    PackageManager.DONT_KILL_APP,
+                )
+            }
+            othersToDisable.forEach { (_, cn) ->
+                pm.setComponentEnabledSetting(
+                    cn,
+                    PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                    PackageManager.DONT_KILL_APP,
+                )
+            }
+        }
+    }
+}
+
 data class PendingSyncConflict(
     val cloudEvents: List<EventRecord>,
     val cloudTickets: List<TicketApplication>,
@@ -199,32 +245,9 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun setAppIcon(iconId: String) {
-        val aliasByIcon = mapOf(
-            "classic" to "com.chikachi.stagelog.MainActivityClassic",
-            "sakura" to "com.chikachi.stagelog.MainActivitySakura",
-            "ocean" to "com.chikachi.stagelog.MainActivityOcean",
-            "night" to "com.chikachi.stagelog.MainActivityNight",
-        )
-        val targetAlias = aliasByIcon[iconId] ?: return
         viewModelScope.launch {
             preferencesStore.setAppIconStyle(iconId)
-            runCatching {
-                val pm = appContext.packageManager
-                // Enable target alias first so launcher always retains a valid MAIN activity
-                pm.setComponentEnabledSetting(
-                    ComponentName(appContext, targetAlias),
-                    PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
-                    PackageManager.DONT_KILL_APP,
-                )
-                aliasByIcon.values.filter { it != targetAlias }.forEach { other ->
-                    pm.setComponentEnabledSetting(
-                        ComponentName(appContext, other),
-                        PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
-                        PackageManager.DONT_KILL_APP,
-                    )
-                }
-            }
-            message.value = "桌面图标已切换，返回桌面片刻后生效"
+            message.value = "已选定桌面图标，退回桌面后自动切换"
         }
     }
 

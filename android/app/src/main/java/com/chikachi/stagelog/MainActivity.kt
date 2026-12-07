@@ -81,6 +81,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -129,6 +130,7 @@ import com.chikachi.stagelog.feature.explore.ExploreViewModel
 import com.chikachi.stagelog.feature.insights.InsightsScreen
 import com.chikachi.stagelog.feature.insights.InsightsViewModel
 import com.chikachi.stagelog.feature.poster.SharePosterScreen
+import com.chikachi.stagelog.feature.settings.AppIconSwitcher
 import com.chikachi.stagelog.feature.settings.ProfileScreen
 import com.chikachi.stagelog.feature.settings.SettingsScreen
 import com.chikachi.stagelog.feature.settings.SettingsViewModel
@@ -140,6 +142,7 @@ import com.chikachi.stagelog.feature.tickets.TicketsViewModel
 import dagger.hilt.android.AndroidEntryPoint
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.haze
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -290,6 +293,8 @@ private fun StageLogRoot(
         }
     }
 
+    val latestAppIconId by rememberUpdatedState(settingsState.appIconId)
+
     DisposableEffect(lifecycleOwner, lastDismissedClipboardSig) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
@@ -310,6 +315,12 @@ private fun StageLogRoot(
                 }
                 Lifecycle.Event.ON_PAUSE -> {
                     isAppResumed = false
+                }
+                Lifecycle.Event.ON_STOP -> {
+                    val targetIcon = latestAppIconId
+                    coroutineScope.launch(Dispatchers.IO) {
+                        AppIconSwitcher.applyIfNeeded(context.applicationContext, targetIcon)
+                    }
                 }
                 else -> Unit
             }

@@ -1,19 +1,48 @@
-import { Save, UserRound } from "lucide-react";
-import { useEffect, useState } from "react";
-import type { FormEvent } from "react";
+import { Camera, Save, Trash2, UserRound } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import type { ChangeEvent, FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "../context/AuthContext";
 import { useUserSettings } from "../context/UserSettingsContext";
 
+function cropImageToSquareDataUrl(file: File, size = 256): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("无法读取图片文件"));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error("图片格式不支持"));
+      img.onload = () => {
+        const canvas = document.createElement("canvas");
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          reject(new Error("Canvas 不可用"));
+          return;
+        }
+        const minSide = Math.min(img.width, img.height);
+        const sx = (img.width - minSide) / 2;
+        const sy = (img.height - minSide) / 2;
+        ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+        resolve(canvas.toDataURL("image/jpeg", 0.85));
+      };
+      img.src = String(reader.result);
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
 export function ProfilePanel() {
   const { t } = useTranslation();
   const { user } = useAuth();
-  const { profile, profileError, profileLoading, saveProfile } = useUserSettings();
+  const { avatarUrl, profile, profileError, profileLoading, saveProfile, updateAvatar } = useUserSettings();
   const [displayName, setDisplayName] = useState("");
   const [username, setUsername] = useState("");
   const [homeRegion, setHomeRegion] = useState("");
   const [message, setMessage] = useState("");
   const [saving, setSaving] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     setDisplayName(profile?.displayName ?? "");
@@ -21,14 +50,36 @@ export function ProfilePanel() {
     setHomeRegion(profile?.homeRegion ?? "");
   }, [profile]);
 
-  if (!user) {
-    return (
-      <section className="profile-panel profile-panel--compact">
-        <UserRound size={16} aria-hidden="true" />
-        <span>{t("profile.signInHint")}</span>
-      </section>
-    );
-  }
+  const handleAvatarFileChange = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+
+    setMessage("");
+    setSaving(true);
+    try {
+      const dataUrl = await cropImageToSquareDataUrl(file, 256);
+      await updateAvatar(dataUrl);
+      setMessage(user ? "头像已更新并同步云端" : "头像已更新（本地保存）");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "头像更新失败，请重试");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleRemoveAvatar = async () => {
+    setMessage("");
+    setSaving(true);
+    try {
+      await updateAvatar("");
+      setMessage("已恢复默认头像");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "移除头像失败");
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -49,51 +100,89 @@ export function ProfilePanel() {
     }
   };
 
+  const initialLetter = (displayName || profile?.displayName || user?.email || "S").slice(0, 1).toUpperCase();
+
   return (
     <section className="profile-panel">
-      <div className="profile-panel__header">
-        <UserRound size={16} aria-hidden="true" />
-        <div>
-          <strong>{t("profile.title")}</strong>
-          <span>{user.email}</span>
+      <div className="profile-panel__header profile-panel__header--avatar">
+        <button
+          className="profile-avatar-picker"
+          type="button"
+          disabled={saving}
+          onClick={() => fileInputRef.current?.click()}
+          title="点击更换头像"
+        >
+          {avatarUrl ? (
+            <img src={avatarUrl} alt="User avatar" className="profile-avatar-picker__img" />
+          ) : (
+            <span className="profile-avatar-picker__fallback">{initialLetter}</span>
+          )}
+          <span className="profile-avatar-picker__badge" aria-hidden="true">
+            <Camera size={12} />
+          </span>
+        </button>
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="image/*"
+          className="sr-only"
+          onChange={(event) => void handleAvatarFileChange(event)}
+        />
+        <div className="profile-panel__identity">
+          <strong>{displayName || profile?.displayName || t("profile.title")}</strong>
+          <span>{user?.email || t("profile.signInHint")}</span>
+          {avatarUrl ? (
+            <button
+              className="profile-avatar-remove"
+              type="button"
+              disabled={saving}
+              onClick={() => void handleRemoveAvatar()}
+            >
+              <Trash2 size={12} aria-hidden="true" />
+              移除头像
+            </button>
+          ) : null}
         </div>
       </div>
-      <form onSubmit={handleSubmit}>
-        <label>
-          {t("profile.displayName")}
-          <input
-            value={displayName}
-            onChange={(event) => setDisplayName(event.target.value)}
-            disabled={profileLoading || saving}
-          />
-        </label>
-        <label>
-          {t("profile.username")}
-          <input
-            value={username}
-            onChange={(event) => setUsername(event.target.value)}
-            disabled={profileLoading || saving}
-          />
-        </label>
-        <label>
-          {t("profile.homeRegion")}
-          <input
-            value={homeRegion}
-            onChange={(event) => setHomeRegion(event.target.value)}
-            disabled={profileLoading || saving}
-          />
-        </label>
-        <button className="ghost-button" type="submit" disabled={profileLoading || saving}>
-          <Save size={15} aria-hidden="true" />
-          {t("profile.save")}
-        </button>
-      </form>
-      <p className="profile-panel__meta">
-        {t("profile.currentSettings", {
-          language: profile?.language ?? "-",
-          theme: profile?.theme ?? "-",
-        })}
-      </p>
+
+      {user ? (
+        <form onSubmit={handleSubmit}>
+          <label>
+            {t("profile.displayName")}
+            <input
+              value={displayName}
+              onChange={(event) => setDisplayName(event.target.value)}
+              disabled={profileLoading || saving}
+            />
+          </label>
+          <label>
+            {t("profile.username")}
+            <input
+              value={username}
+              onChange={(event) => setUsername(event.target.value)}
+              disabled={profileLoading || saving}
+            />
+          </label>
+          <label>
+            {t("profile.homeRegion")}
+            <input
+              value={homeRegion}
+              onChange={(event) => setHomeRegion(event.target.value)}
+              disabled={profileLoading || saving}
+            />
+          </label>
+          <button className="ghost-button" type="submit" disabled={profileLoading || saving}>
+            <Save size={15} aria-hidden="true" />
+            {t("profile.save")}
+          </button>
+        </form>
+      ) : (
+        <div className="profile-panel__offline-hint">
+          <UserRound size={15} aria-hidden="true" />
+          <span>{t("profile.signInHint")}</span>
+        </div>
+      )}
+
       {profileError ? <p className="auth-panel__error">{profileError}</p> : null}
       {message ? <p className="auth-panel__message">{message}</p> : null}
     </section>
