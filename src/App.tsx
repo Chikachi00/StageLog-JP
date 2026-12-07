@@ -537,6 +537,55 @@ const getErrorMessage = (error: unknown, fallback: string) => {
   return fallback;
 };
 
+const CLOUD_EVENTS_CACHE_KEY = "stagelog_cloud_events_cache_v1";
+const CLOUD_TICKETS_CACHE_KEY = "stagelog_cloud_tickets_cache_v1";
+
+function readCachedCloudEvents(): EventRecord[] {
+  try {
+    const raw = window.localStorage.getItem(CLOUD_EVENTS_CACHE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as EventRecord[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeCachedCloudEvents(items: EventRecord[]) {
+  try {
+    if (items.length === 0) {
+      window.localStorage.removeItem(CLOUD_EVENTS_CACHE_KEY);
+    } else {
+      window.localStorage.setItem(CLOUD_EVENTS_CACHE_KEY, JSON.stringify(items));
+    }
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+function readCachedCloudTickets(): TicketApplication[] {
+  try {
+    const raw = window.localStorage.getItem(CLOUD_TICKETS_CACHE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as TicketApplication[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeCachedCloudTickets(items: TicketApplication[]) {
+  try {
+    if (items.length === 0) {
+      window.localStorage.removeItem(CLOUD_TICKETS_CACHE_KEY);
+    } else {
+      window.localStorage.setItem(CLOUD_TICKETS_CACHE_KEY, JSON.stringify(items));
+    }
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
 function App() {
   const { t } = useTranslation();
   const { user, loading: authLoading, isSupabaseConfigured } = useAuth();
@@ -544,10 +593,18 @@ function App() {
   const initialEventFormSession = useMemo(() => getStoredEventFormSession(), []);
   const initialTicketFormSession = useMemo(() => getStoredTicketFormSession(), []);
   const isCloudMode = Boolean(user && isSupabaseConfigured);
-  const [events, setEvents] = useState<EventRecord[]>([]);
-  const [ticketApplications, setTicketApplications] = useState<TicketApplication[]>(() =>
-    getTicketApplications(),
-  );
+  const [events, setEvents] = useState<EventRecord[]>(() => {
+    const cached = readCachedCloudEvents();
+    if (cached.length > 0) return sortByDateDesc(cached);
+    return sortByDateDesc(getLocalEvents());
+  });
+  const [hasResolvedEventsOnce, setHasResolvedEventsOnce] = useState(() => {
+    return readCachedCloudEvents().length > 0 || getLocalEvents().length > 0;
+  });
+  const [ticketApplications, setTicketApplications] = useState<TicketApplication[]>(() => {
+    const cached = readCachedCloudTickets();
+    return cached.length > 0 ? cached : getTicketApplications();
+  });
   const [customVenues, setCustomVenues] = useState<CustomVenue[]>(() => getLocalCustomVenues());
   const [eventsLoading, setEventsLoading] = useState(false);
   const [ticketsLoading, setTicketsLoading] = useState(false);
@@ -680,7 +737,7 @@ function App() {
     [t],
   );
 
-  const refreshEvents = useCallback(async () => {
+  const refreshEvents = useCallback(async (options?: { silent?: boolean }) => {
     setLocalEventCount(getLocalEvents().length);
 
     if (authLoading) {
@@ -689,11 +746,16 @@ function App() {
 
     if (!isCloudMode || !user) {
       setCloudError("");
+      writeCachedCloudEvents([]);
       setEvents(sortByDateDesc(getLocalEvents()));
+      setHasResolvedEventsOnce(true);
       return;
     }
 
-    setEventsLoading(true);
+    const silent = Boolean(options?.silent);
+    if (!silent) {
+      setEventsLoading(true);
+    }
     setCloudError("");
 
     try {
@@ -713,28 +775,42 @@ function App() {
               imagePath: event.imagePath,
               error,
             });
-            setNotice(`${t("storage.signedUrlFailed")} ${message}`);
+            if (!silent) {
+              setNotice(`${t("storage.signedUrlFailed")} ${message}`);
+            }
             return event;
           }
         }),
       );
-      setEvents(sortByDateDesc(eventsWithImages));
+      const sorted = sortByDateDesc(eventsWithImages);
+      writeCachedCloudEvents(sorted);
+      setEvents((prev) => {
+        if (prev.length === sorted.length && JSON.stringify(prev) === JSON.stringify(sorted)) {
+          return prev;
+        }
+        return sorted;
+      });
+      setHasResolvedEventsOnce(true);
     } catch (error) {
       const message = getErrorMessage(error, t("auth.failedLoadCloudEvents"));
       console.error("Failed to load cloud events", error);
-      setCloudError(`${t("auth.failedLoadCloudEvents")} ${message}`);
-      setEvents([]);
+      if (!silent) {
+        setCloudError(`${t("auth.failedLoadCloudEvents")} ${message}`);
+      }
+      setHasResolvedEventsOnce(true);
     } finally {
-      setEventsLoading(false);
+      if (!silent) {
+        setEventsLoading(false);
+      }
     }
   }, [authLoading, isCloudMode, t, user]);
 
   useEffect(() => {
-    void refreshEvents();
+    void refreshEvents({ silent: hasResolvedEventsOnce });
     setFilters(defaultFilters);
   }, [refreshEvents]);
 
-  const refreshTicketApplications = useCallback(async () => {
+  const refreshTicketApplications = useCallback(async (options?: { silent?: boolean }) => {
     setLocalTicketCount(getTicketApplications().length);
 
     if (authLoading) {
@@ -742,24 +818,38 @@ function App() {
     }
 
     if (!isCloudMode || !user) {
+      writeCachedCloudTickets([]);
       setTicketApplications(getTicketApplications());
       return;
     }
 
-    setTicketsLoading(true);
+    const silent = Boolean(options?.silent);
+    if (!silent) {
+      setTicketsLoading(true);
+    }
 
     try {
-      setTicketApplications(await getCloudTicketApplications(user.id));
+      const cloudTickets = await getCloudTicketApplications(user.id);
+      writeCachedCloudTickets(cloudTickets);
+      setTicketApplications((prev) => {
+        if (prev.length === cloudTickets.length && JSON.stringify(prev) === JSON.stringify(cloudTickets)) {
+          return prev;
+        }
+        return cloudTickets;
+      });
     } catch (error) {
-      setNotice(getErrorMessage(error, t("tickets.failedLoadCloudTickets")));
-      setTicketApplications([]);
+      if (!silent) {
+        setNotice(getErrorMessage(error, t("tickets.failedLoadCloudTickets")));
+      }
     } finally {
-      setTicketsLoading(false);
+      if (!silent) {
+        setTicketsLoading(false);
+      }
     }
   }, [authLoading, isCloudMode, t, user]);
 
   useEffect(() => {
-    void refreshTicketApplications();
+    void refreshTicketApplications({ silent: readCachedCloudTickets().length > 0 });
   }, [refreshTicketApplications]);
 
   const refreshCustomVenues = useCallback(async () => {
@@ -1756,8 +1846,8 @@ function App() {
       const now = Date.now();
       if (!force && now - lastSyncAt < 6000) return;
       lastSyncAt = now;
-      void refreshEvents();
-      void refreshTicketApplications();
+      void refreshEvents({ silent: true });
+      void refreshTicketApplications({ silent: true });
     };
 
     const channel = supabase
@@ -1821,7 +1911,7 @@ function App() {
     };
   }, [events]);
 
-  const isEventsResolving = authLoading || eventsLoading;
+  const isEventsResolving = !hasResolvedEventsOnce && (authLoading || eventsLoading);
   const currentEditingEvent = editingEventId
     ? events.find((event) => event.id === editingEventId) ?? null
     : null;

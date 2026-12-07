@@ -12,9 +12,11 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
@@ -40,8 +42,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
+import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.ConfirmationNumber
+import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.CalendarMonth
@@ -51,6 +58,8 @@ import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -58,9 +67,8 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -79,6 +87,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -129,15 +138,20 @@ import com.chikachi.stagelog.feature.tickets.TicketsViewModel
 import dagger.hilt.android.AndroidEntryPoint
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.haze
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private enum class MainTab(val label: String, val icon: ImageVector) {
-    EVENTS("参战记录", Icons.Outlined.ConfirmationNumber),
-    CALENDAR("日历", Icons.Outlined.CalendarMonth),
-    TICKETS("票务", Icons.AutoMirrored.Outlined.ReceiptLong),
-    EXPLORE("足迹", Icons.Outlined.Map),
-    INSIGHTS("洞察", Icons.Outlined.BarChart),
+private enum class MainTab(
+    val label: String,
+    val icon: ImageVector,
+    val activeIcon: ImageVector,
+) {
+    EVENTS("参战记录", Icons.Outlined.ConfirmationNumber, Icons.Filled.ConfirmationNumber),
+    CALENDAR("日历", Icons.Outlined.CalendarMonth, Icons.Filled.CalendarMonth),
+    TICKETS("票务", Icons.AutoMirrored.Outlined.ReceiptLong, Icons.AutoMirrored.Filled.ReceiptLong),
+    EXPLORE("足迹", Icons.Outlined.Map, Icons.Filled.Map),
+    INSIGHTS("洞察", Icons.Outlined.BarChart, Icons.Filled.BarChart),
 }
 
 private enum class RootRoute {
@@ -210,7 +224,8 @@ private fun StageLogRoot(
     var isAppResumed by remember { mutableStateOf(true) }
     var pendingMultiDayImport by remember { mutableStateOf<PendingMultiDayImport?>(null) }
     var lastDismissedClipboardSig by rememberSaveable { mutableStateOf("") }
-    val snackbarHostState = remember { SnackbarHostState() }
+    var toastMessage by remember { mutableStateOf<String?>(null) }
+    var toastDismissJob by remember { mutableStateOf<Job?>(null) }
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val coroutineScope = rememberCoroutineScope()
@@ -249,10 +264,18 @@ private fun StageLogRoot(
         }
     }
 
-    val showSnackbar: (String) -> Unit = remember(snackbarHostState, coroutineScope) {
+    val showSnackbar: (String) -> Unit = remember(coroutineScope) {
         { msg ->
             if (msg.isNotBlank()) {
-                coroutineScope.launch { snackbarHostState.showSnackbar(msg) }
+                toastDismissJob?.cancel()
+                toastMessage = msg
+                val isLoadingMsg = msg.startsWith("正在") || msg.contains("同步中") || msg.contains("解析中")
+                toastDismissJob = coroutineScope.launch {
+                    delay(if (isLoadingMsg) 6000L else 2400L)
+                    if (toastMessage == msg) {
+                        toastMessage = null
+                    }
+                }
             }
         }
     }
@@ -307,8 +330,15 @@ private fun StageLogRoot(
     LaunchedEffect(posterFeedback) {
         val msg = posterFeedback
         if (!msg.isNullOrBlank()) {
-            snackbarHostState.showSnackbar(msg)
+            showSnackbar(msg)
             posterFeedback = null
+        }
+    }
+
+    LaunchedEffect(settingsState.message) {
+        val msg = settingsState.message
+        if (!msg.isNullOrBlank() && !isSettingsOpen) {
+            showSnackbar(msg)
         }
     }
 
@@ -423,8 +453,59 @@ private fun StageLogRoot(
             currentTab = MainTab.EVENTS
         }
 
-        AnimatedContent(
-            targetState = rootRoute,
+        settingsState.pendingSyncConflict?.let { conflict ->
+            AlertDialog(
+                onDismissRequest = settingsViewModel::dismissSyncConflict,
+                containerColor = colors.surface,
+                title = {
+                    Text(
+                        text = "发现本地独有记录",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = colors.ink,
+                    )
+                },
+                text = {
+                    Text(
+                        text = "检测到本地有 ${conflict.localOnlyEventCount} 条演出、${conflict.localOnlyTicketCount} 条票务尚未在云端（云端共 ${conflict.cloudEvents.size} 条演出）。请选择同步方式：",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.muted,
+                    )
+                },
+                confirmButton = {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Button(
+                            onClick = { settingsViewModel.resolveSyncConflict(true) },
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = colors.accent,
+                                contentColor = colors.accentInk,
+                            ),
+                        ) {
+                            Text("以云端为准（清空本地多余数据）")
+                        }
+                        OutlinedButton(
+                            onClick = { settingsViewModel.resolveSyncConflict(false) },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text("保留本地并上传合并")
+                        }
+                        TextButton(
+                            onClick = settingsViewModel::dismissSyncConflict,
+                            modifier = Modifier.align(Alignment.End),
+                        ) {
+                            Text("取消", color = colors.muted)
+                        }
+                    }
+                },
+            )
+        }
+
+        Box(modifier = Modifier.fillMaxSize()) {
+            AnimatedContent(
+                targetState = rootRoute,
             transitionSpec = {
                 val transition = if (targetState != RootRoute.SHELL) {
                     (slideInVertically(tween(220, easing = FastOutSlowInEasing)) { it / 16 } + fadeIn(tween(180))) togetherWith
@@ -496,7 +577,7 @@ private fun StageLogRoot(
                     onSyncOrOpenSettings = {
                         if (settingsState.authState.isSignedIn) {
                             settingsViewModel.syncNow()
-                            showSnackbar("正在同步云端数据...")
+                            showSnackbar("正在同步云端数据…")
                         } else {
                             isSettingsOpen = true
                         }
@@ -540,7 +621,7 @@ private fun StageLogRoot(
             var isChromeVisible by remember { mutableStateOf(true) }
             val hazeState = remember { HazeState() }
             val navItems = remember {
-                MainTab.entries.map { FloatingNavItem(it, it.label, it.icon) }
+                MainTab.entries.map { FloatingNavItem(it, it.label, it.icon, it.activeIcon) }
             }
             val nestedScrollConnection = remember {
                 object : NestedScrollConnection {
@@ -567,12 +648,6 @@ private fun StageLogRoot(
                         avatarPath = settingsState.profileAvatarPath,
                         nickname = settingsState.profileNickname,
                         onOpenProfile = { isProfileOpen = true },
-                    )
-                },
-                snackbarHost = {
-                    SnackbarHost(
-                        hostState = snackbarHostState,
-                        modifier = Modifier.padding(bottom = 160.dp),
                     )
                 },
             ) { innerPadding ->
@@ -875,6 +950,83 @@ private fun StageLogRoot(
                 }
             }
                 }
+            }
+        }
+
+            StageLogStatusPill(
+                message = toastMessage,
+                onDismiss = {
+                    toastDismissJob?.cancel()
+                    toastMessage = null
+                },
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding()
+                    .padding(top = 10.dp, start = 20.dp, end = 20.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun StageLogStatusPill(
+    message: String?,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalStageLogColors.current
+    var renderedMessage by remember { mutableStateOf("") }
+    if (!message.isNullOrBlank()) {
+        renderedMessage = message
+    }
+    AnimatedVisibility(
+        visible = !message.isNullOrBlank(),
+        enter = slideInVertically(
+            animationSpec = spring(dampingRatio = 0.84f, stiffness = 420f),
+            initialOffsetY = { -it - 32 },
+        ) + fadeIn(tween(170)) + scaleIn(tween(170), initialScale = 0.94f),
+        exit = slideOutVertically(
+            animationSpec = tween(160, easing = FastOutSlowInEasing),
+            targetOffsetY = { -it - 24 },
+        ) + fadeOut(tween(130)),
+        modifier = modifier,
+    ) {
+        val text = renderedMessage
+        val isLoading = text.startsWith("正在") || text.contains("同步中") || text.contains("解析中")
+        val isError = text.contains("失败") || text.contains("错误")
+        Surface(
+            onClick = onDismiss,
+            shape = CircleShape,
+            color = colors.surface.copy(alpha = 0.96f),
+            border = BorderStroke(0.8.dp, colors.line),
+            shadowElevation = 8.dp,
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (isLoading) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(14.dp),
+                        strokeWidth = 1.8.dp,
+                        color = colors.accent,
+                    )
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .size(7.dp)
+                            .clip(CircleShape)
+                            .background(if (isError) Color(0xFFE04B4B) else colors.accent),
+                    )
+                }
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                    color = colors.ink,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }

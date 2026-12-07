@@ -32,6 +32,7 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -333,6 +334,7 @@ fun ProfileScreen(
 
                 Surface(
                     onClick = onSyncOrOpenSettings,
+                    enabled = !state.isBusy,
                     shape = RoundedCornerShape(16.dp),
                     color = colors.surface,
                     border = BorderStroke(0.8.dp, colors.line),
@@ -344,22 +346,34 @@ fun ProfileScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = if (state.authState.isSignedIn) "立即云端同步" else "登录云同步",
+                            text = when {
+                                state.isBusy -> "同步中…"
+                                state.authState.isSignedIn -> "立即云端同步"
+                                else -> "登录云同步"
+                            },
                             style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                            color = colors.ink,
+                            color = if (state.isBusy) colors.accent else colors.ink,
                         )
                         Surface(
                             shape = CircleShape,
-                            color = colors.surfaceSubtle,
+                            color = if (state.isBusy) colors.accentSoft else colors.surfaceSubtle,
                             modifier = Modifier.size(30.dp),
                         ) {
                             Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Outlined.CloudSync,
-                                    contentDescription = null,
-                                    tint = colors.ink,
-                                    modifier = Modifier.size(16.dp),
-                                )
+                                if (state.isBusy) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(15.dp),
+                                        strokeWidth = 2.dp,
+                                        color = colors.accent,
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Outlined.CloudSync,
+                                        contentDescription = null,
+                                        tint = colors.ink,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
                             }
                         }
                     }
