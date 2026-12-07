@@ -58,11 +58,12 @@ import com.chikachi.stagelog.core.designsystem.StageLogThemeMode
 import com.chikachi.stagelog.core.model.BuiltInVenue
 import com.chikachi.stagelog.core.network.OnlineVenueResult
 import org.osmdroid.config.Configuration
-import org.osmdroid.tileprovider.tilesource.XYTileSource
+import org.osmdroid.tileprovider.tilesource.TileSourceFactory
 import org.osmdroid.util.BoundingBox
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.Marker
+import org.osmdroid.views.overlay.TilesOverlay
 import java.io.File
 
 @Composable
@@ -428,45 +429,16 @@ private fun FootprintInteractiveMap(
     val accentArgb = colors.accent.toArgb()
     val strokeArgb = colors.surface.toArgb()
 
-    val tileSource = remember(isDark) {
-        if (isDark) {
-            XYTileSource(
-                "CartoDarkMatter",
-                0,
-                19,
-                256,
-                ".png",
-                arrayOf(
-                    "https://a.basemaps.cartocdn.com/dark_all/",
-                    "https://b.basemaps.cartocdn.com/dark_all/",
-                    "https://c.basemaps.cartocdn.com/dark_all/",
-                ),
-                "© OpenStreetMap contributors © CARTO",
-            )
-        } else {
-            XYTileSource(
-                "CartoVoyager",
-                0,
-                19,
-                256,
-                ".png",
-                arrayOf(
-                    "https://a.basemaps.cartocdn.com/rastertiles/voyager/",
-                    "https://b.basemaps.cartocdn.com/rastertiles/voyager/",
-                    "https://c.basemaps.cartocdn.com/rastertiles/voyager/",
-                ),
-                "© OpenStreetMap contributors © CARTO",
-            )
-        }
-    }
+    val tileSource = TileSourceFactory.MAPNIK
 
     val mapView = remember {
         Configuration.getInstance().apply {
-            userAgentValue = "StageLogJP/2.0 (Android)"
+            userAgentValue = "StageLogJP/2.1 (Android; +https://stage-log-jp.vercel.app)"
             osmdroidBasePath = File(context.cacheDir, "osmdroid")
             osmdroidTileCache = File(context.cacheDir, "osmdroid/tiles")
         }
         MapView(context).apply {
+            setTileSource(tileSource)
             setMultiTouchControls(true)
             isTilesScaledToDpi = true
             minZoomLevel = 3.0
@@ -501,9 +473,9 @@ private fun FootprintInteractiveMap(
         AndroidView(
             factory = { mapView },
             update = { mv ->
-                if (mv.tileProvider.tileSource.name() != tileSource.name()) {
-                    mv.setTileSource(tileSource)
-                }
+                mv.overlayManager.tilesOverlay.setColorFilter(
+                    if (isDark) TilesOverlay.INVERT_COLORS else null,
+                )
                 mv.overlays.clear()
                 val density = context.resources.displayMetrics.density
                 pins.forEach { pin ->

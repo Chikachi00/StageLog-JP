@@ -26,12 +26,14 @@ data class SeatInfo(
 
 @Serializable
 data class WeatherInfo(
-    val temperature: Double,
-    val precipitation: Double,
-    val windSpeed: Double,
-    val weatherCode: Int,
+    val temperature: Double = 0.0,
+    val precipitation: Double = 0.0,
+    val windSpeed: Double = 0.0,
+    val weatherCode: Int = -1,
     val fetchedAt: String = "",
 ) {
+    fun isValid(): Boolean = weatherCode >= 0 || fetchedAt.isNotBlank()
+
     fun summaryLabel(): String {
         val condition = when (weatherCode) {
             0 -> "Clear"
@@ -120,15 +122,15 @@ data class BuiltInVenuesCatalog(
 
 @Serializable
 data class CloudEventDto(
-    val id: String,
-    @SerialName("user_id") val userId: String,
-    val title: String,
-    val artist: String,
-    val date: String,
+    val id: String = "",
+    @SerialName("user_id") val userId: String = "",
+    val title: String = "",
+    val artist: String = "",
+    val date: String = "",
     @SerialName("doors_open_time") val doorsOpenTime: String? = null,
     @SerialName("start_time") val startTime: String? = null,
-    @SerialName("venue_id") val venueId: String,
-    @SerialName("venue_name") val venueName: String,
+    @SerialName("venue_id") val venueId: String = "",
+    @SerialName("venue_name") val venueName: String = "",
     val city: String? = null,
     val country: String? = null,
     @SerialName("ticket_type") val ticketType: String? = null,
