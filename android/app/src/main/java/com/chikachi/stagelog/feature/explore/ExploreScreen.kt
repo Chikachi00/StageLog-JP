@@ -1,7 +1,21 @@
 package com.chikachi.stagelog.feature.explore
 
-import android.graphics.drawable.GradientDrawable
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.Typeface
+import android.graphics.drawable.BitmapDrawable
 import android.view.MotionEvent
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -9,6 +23,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -16,21 +31,26 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AddLocationAlt
+import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material.icons.outlined.Public
+import androidx.compose.material.icons.outlined.Route
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -45,12 +65,21 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.chikachi.stagelog.core.designsystem.LocalStageLogColors
 import com.chikachi.stagelog.core.designsystem.StageLogTheme
@@ -58,14 +87,25 @@ import com.chikachi.stagelog.core.designsystem.StageLogThemeMode
 import com.chikachi.stagelog.core.model.BuiltInVenue
 import com.chikachi.stagelog.core.network.OnlineVenueResult
 import org.osmdroid.config.Configuration
-import org.osmdroid.tileprovider.tilesource.TileSourceFactory
+import org.osmdroid.tileprovider.tilesource.XYTileSource
 import org.osmdroid.util.BoundingBox
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.CustomZoomButtonsController
 import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.Marker
-import org.osmdroid.views.overlay.TilesOverlay
+import org.osmdroid.views.overlay.Polyline
 import java.io.File
+import kotlin.math.roundToInt
+
+private val GSI_PALE_TILE_SOURCE = XYTileSource(
+    "GSI-Pale",
+    5,
+    18,
+    256,
+    ".png",
+    arrayOf("https://cyberjapandata.gsi.go.jp/xyz/pale/"),
+    "© 国土地理院",
+)
 
 @Composable
 fun ExploreScreen(
@@ -78,135 +118,340 @@ fun ExploreScreen(
 ) {
     val colors = LocalStageLogColors.current
     var focusedPin by remember { mutableStateOf<FootprintPin?>(null) }
+    var showRouteLines by remember { mutableStateOf(true) }
+    var selectedPrefCode by remember { mutableStateOf<String?>(null) }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 96.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 100.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item(key = "sub-tabs") {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = "足迹与会场",
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = colors.ink,
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FilterChip(
-                        selected = state.activeTab == ExploreSubTab.FOOTPRINT,
-                        onClick = { onTabSelected(ExploreSubTab.FOOTPRINT) },
-                        leadingIcon = { Icon(Icons.Outlined.Map, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                        label = { Text("足迹图") },
-                    )
-                    FilterChip(
-                        selected = state.activeTab == ExploreSubTab.VENUES,
-                        onClick = { onTabSelected(ExploreSubTab.VENUES) },
-                        leadingIcon = { Icon(Icons.Outlined.Public, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                        label = { Text("全网搜馆") },
-                    )
-                }
-            }
+            ExploreModeSwitcher(
+                activeTab = state.activeTab,
+                onSelect = onTabSelected,
+            )
         }
 
-        if (state.activeTab == ExploreSubTab.FOOTPRINT) {
-            item(key = "footprint-map-card") {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(18.dp),
-                    color = colors.surface,
-                    border = BorderStroke(1.dp, colors.line),
-                ) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+        when (state.activeTab) {
+            ExploreSubTab.FOOTPRINT -> {
+                item(key = "immersive-footprint-map") {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(24.dp),
+                        color = colors.surface,
+                        border = BorderStroke(0.8.dp, colors.line),
+                        shadowElevation = if (colors.isDark) 0.dp else 3.dp,
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = "EAST ASIA FOOTPRINT · 参战坐标图",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = colors.accent,
-                            )
-                            Text(
-                                text = "${state.unlockedCities.size} 城 · ${state.pins.size} 会场",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = colors.muted,
-                            )
-                        }
-
-                        FootprintInteractiveMap(
-                            pins = state.pins,
-                            focusedPin = focusedPin,
-                            onSelectPin = { focusedPin = it },
+                        Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(290.dp),
-                        )
+                                .height(400.dp),
+                        ) {
+                            FootprintInteractiveMap(
+                                pins = state.pins,
+                                routePins = if (showRouteLines) state.routePins else emptyList(),
+                                focusedPin = focusedPin,
+                                onSelectPin = { focusedPin = it },
+                                modifier = Modifier.fillMaxSize(),
+                            )
 
-                        focusedPin?.let { selected ->
+                            // Floating top-left frosted stats HUD
                             Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = colors.surfaceSubtle,
-                                border = BorderStroke(1.dp, colors.accent.copy(alpha = 0.35f)),
-                                modifier = Modifier.fillMaxWidth(),
+                                shape = CircleShape,
+                                color = colors.surface.copy(alpha = 0.90f),
+                                border = BorderStroke(0.8.dp, colors.line),
+                                shadowElevation = 4.dp,
+                                modifier = Modifier
+                                    .align(Alignment.TopStart)
+                                    .padding(12.dp),
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(7.dp)
+                                            .clip(CircleShape)
+                                            .background(colors.accent),
+                                    )
+                                    Text(
+                                        text = "${state.unlockedCities.size} 城 · ${state.pins.size} 会场 · ${state.mappedEventCount} 场",
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                        color = colors.ink,
+                                    )
+                                }
+                            }
+
+                            // Floating top-right route toggle HUD
+                            Surface(
+                                onClick = { showRouteLines = !showRouteLines },
+                                shape = CircleShape,
+                                color = if (showRouteLines) colors.accent else colors.surface.copy(alpha = 0.90f),
+                                border = BorderStroke(
+                                    width = 0.8.dp,
+                                    color = if (showRouteLines) colors.accent else colors.line,
+                                ),
+                                shadowElevation = 4.dp,
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(12.dp),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Route,
+                                        contentDescription = "Toggle route",
+                                        tint = if (showRouteLines) colors.accentInk else colors.ink,
+                                        modifier = Modifier.size(14.dp),
+                                    )
+                                    Text(
+                                        text = "航线",
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                        color = if (showRouteLines) colors.accentInk else colors.ink,
+                                    )
+                                }
+                            }
+
+                            // Floating bottom focused venue card
+                            focusedPin?.let { selected ->
+                                Surface(
+                                    shape = RoundedCornerShape(18.dp),
+                                    color = colors.surface.copy(alpha = 0.95f),
+                                    border = BorderStroke(1.dp, colors.accent.copy(alpha = 0.4f)),
+                                    shadowElevation = 6.dp,
+                                    modifier = Modifier
+                                        .align(Alignment.BottomCenter)
+                                        .fillMaxWidth()
+                                        .padding(12.dp),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = selected.venueName,
+                                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                                                color = colors.ink,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                            Text(
+                                                text = "${selected.city}, ${selected.country}" +
+                                                    if (selected.latestDate.isNotBlank()) " · 最近 ${selected.latestDate}" else "",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = colors.muted,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Surface(
+                                            onClick = { focusedPin = null },
+                                            shape = CircleShape,
+                                            color = colors.accentSoft,
+                                        ) {
+                                            Text(
+                                                text = "${selected.visitCount} 场 · 全览",
+                                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                                color = colors.accent,
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (state.unlockedCities.isNotEmpty()) {
+                    item(key = "city-chips") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            state.unlockedCities.forEach { city ->
+                                val matchingPin = state.pins.firstOrNull { it.city == city }
+                                val isActive = focusedPin?.city == city
+                                Surface(
+                                    onClick = { focusedPin = if (isActive) null else matchingPin },
+                                    shape = CircleShape,
+                                    color = if (isActive) colors.accent else colors.surface,
+                                    border = BorderStroke(0.8.dp, if (isActive) colors.accent else colors.line),
+                                ) {
+                                    Text(
+                                        text = city,
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                                        color = if (isActive) colors.accentInk else colors.ink,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (state.pins.isEmpty()) {
+                    item(key = "empty-pins") {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(16.dp),
+                            color = colors.surface,
+                            border = BorderStroke(0.8.dp, colors.line),
+                        ) {
+                            Text(
+                                text = "还没有带坐标的参战记录。切到「全网搜馆」搜索任意日本或海外场馆，选中后会自动写入精准经纬度。",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.muted,
+                                modifier = Modifier.padding(16.dp),
+                            )
+                        }
+                    }
+                } else {
+                    items(state.pins, key = { it.venueId }, contentType = { "footprint-pin" }) { pin ->
+                        val isFocused = focusedPin?.venueId == pin.venueId
+                        Surface(
+                            onClick = { focusedPin = if (isFocused) null else pin },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(16.dp),
+                            color = colors.surface,
+                            border = BorderStroke(
+                                width = if (isFocused) 1.2.dp else 0.8.dp,
+                                color = if (isFocused) colors.accent else colors.line,
+                            ),
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Row(
+                                    modifier = Modifier.weight(1f),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = if (isFocused) colors.accent else colors.accentSoft,
+                                        modifier = Modifier.size(34.dp),
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Text(
+                                                text = pin.visitCount.toString(),
+                                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                                color = if (isFocused) colors.accentInk else colors.accent,
+                                            )
+                                        }
+                                    }
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = pin.venueName,
+                                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                                            color = colors.ink,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            text = "${pin.city}, ${pin.country} · ${"%.2f".format(pin.latitude)}, ${"%.2f".format(pin.longitude)}",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = colors.muted,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = "${pin.visitCount} 场",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                    color = colors.accent,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            ExploreSubTab.JAPAN_47 -> {
+                item(key = "japan-47-card") {
+                    Japan47PrefecturesCard(
+                        prefectureCounts = state.prefectureCounts,
+                        selectedCode = selectedPrefCode,
+                        onSelectPrefecture = { code ->
+                            selectedPrefCode = if (selectedPrefCode == code) null else code
+                        },
+                    )
+                }
+
+                val selectedPref = selectedPrefCode?.let { JapanPrefectureCatalog.byCode[it] }
+                if (selectedPref != null) {
+                    val prefPins = state.pins.filter { it.prefectureCode == selectedPref.code }
+                    item(key = "selected-pref-detail") {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(18.dp),
+                            color = colors.surface,
+                            border = BorderStroke(1.dp, colors.accent.copy(alpha = 0.4f)),
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "${selectedPref.nameJa} (${selectedPref.nameZh})",
+                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                        color = colors.ink,
+                                    )
+                                    val count = state.prefectureCounts[selectedPref.code] ?: 0
+                                    Surface(shape = CircleShape, color = colors.accentSoft) {
                                         Text(
-                                            text = selected.venueName,
-                                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                                            color = colors.ink,
-                                        )
-                                        Text(
-                                            text = "${selected.city}, ${selected.country}",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = colors.muted,
-                                        )
-                                    }
-                                    Surface(
-                                        shape = RoundedCornerShape(999.dp),
-                                        color = colors.accentSoft,
-                                    ) {
-                                        Text(
-                                            text = "${selected.visitCount} 场",
+                                            text = if (count > 0) "已参战 $count 场" else "尚未点亮",
                                             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                                             color = colors.accent,
                                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                                         )
                                     }
                                 }
-                            }
-                        }
-
-                        if (state.unlockedCities.isNotEmpty()) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                state.unlockedCities.forEach { city ->
-                                    Surface(
-                                        shape = RoundedCornerShape(999.dp),
-                                        color = colors.accentSoft,
-                                    ) {
-                                        Text(
-                                            text = city,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = colors.accent,
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                        )
+                                if (prefPins.isEmpty()) {
+                                    Text(
+                                        text = "还没有在 ${selectedPref.nameZh} 的参战记录，期待下次远征点亮！",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = colors.muted,
+                                    )
+                                } else {
+                                    prefPins.forEach { pin ->
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Text(
+                                                text = pin.venueName,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = colors.ink,
+                                            )
+                                            Text(
+                                                text = "${pin.visitCount} 场",
+                                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                                color = colors.accent,
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -215,33 +460,96 @@ fun ExploreScreen(
                 }
             }
 
-            if (state.pins.isEmpty()) {
-                item(key = "empty-pins") {
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp),
-                        color = colors.surface,
-                        border = BorderStroke(1.dp, colors.line),
-                    ) {
+            ExploreSubTab.VENUES -> {
+                item(key = "venue-search-box") {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = state.searchQuery,
+                            onValueChange = onSearchQueryChange,
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            shape = RoundedCornerShape(16.dp),
+                            placeholder = { Text("搜全球场馆：Zepp DiverCity / 东京巨蛋 / 银河剧场...") },
+                            leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+                        )
                         Text(
-                            text = "还没有带坐标的参战记录。切到「全网搜馆」搜索任意日本或海外场馆，选中后会自动写入精准经纬度。",
-                            style = MaterialTheme.typography.bodyMedium,
+                            text = "0ms 容错匹配 55+ 日本核心会场 + Google Maps 全网搜馆（自动降级 OSM / Wikipedia）",
+                            style = MaterialTheme.typography.labelMedium,
                             color = colors.muted,
-                            modifier = Modifier.padding(16.dp),
                         )
                     }
                 }
-            } else {
-                items(state.pins, key = { it.venueId }, contentType = { "footprint-pin" }) { pin ->
+
+                if (state.searchQuery.trim().length >= 2) {
+                    item(key = "online-section-header") {
+                        Text(
+                            text = if (state.isSearchingOnline) "全网地图检索中..." else "全网检索结果 (Google Maps / OSM)",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.accent,
+                        )
+                    }
+                    if (state.onlineVenues.isNotEmpty()) {
+                        item(key = "online-results-card") {
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(16.dp),
+                                color = colors.surface,
+                                border = BorderStroke(1.dp, colors.accent.copy(alpha = 0.35f)),
+                            ) {
+                                Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
+                                    state.onlineVenues.forEachIndexed { idx, place ->
+                                        if (idx > 0) HorizontalDivider(color = colors.line)
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clickable { onQuickAddAtOnlineVenue(place) }
+                                                .padding(vertical = 10.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = place.name,
+                                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                                                    color = colors.ink,
+                                                )
+                                                Text(
+                                                    text = "${place.subtitle} (${"%.2f".format(place.latitude)}, ${"%.2f".format(place.longitude)})",
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    color = colors.muted,
+                                                )
+                                            }
+                                            Icon(
+                                                imageVector = Icons.Outlined.AddLocationAlt,
+                                                contentDescription = "Use online venue",
+                                                tint = colors.accent,
+                                                modifier = Modifier.size(20.dp),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                item(key = "builtin-header") {
+                    Text(
+                        text = "内置核心日本会场（${state.builtInVenues.size} 所）",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colors.muted,
+                    )
+                }
+
+                items(state.builtInVenues, key = { it.id }) { venue ->
+                    val visits = state.visitCountByVenue[venue.id] ?: 0
                     Surface(
-                        onClick = { focusedPin = pin },
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onQuickAddAtBuiltInVenue(venue) },
                         shape = RoundedCornerShape(14.dp),
                         color = colors.surface,
-                        border = BorderStroke(
-                            width = 1.dp,
-                            color = if (focusedPin?.venueId == pin.venueId) colors.accent else colors.line,
-                        ),
+                        border = BorderStroke(0.8.dp, colors.line),
                     ) {
                         Row(
                             modifier = Modifier
@@ -252,158 +560,33 @@ fun ExploreScreen(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = pin.venueName,
-                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                                    text = listOfNotNull(venue.name, venue.nameZh).joinToString(" · "),
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                                     color = colors.ink,
                                 )
                                 Text(
-                                    text = "${pin.city}, ${pin.country} · ${"%.2f".format(pin.latitude)}, ${"%.2f".format(pin.longitude)}",
+                                    text = listOfNotNull(venue.nameJa, venue.city, venue.category.uppercase()).joinToString(" / "),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = colors.muted,
                                 )
                             }
-                            Surface(
-                                shape = RoundedCornerShape(999.dp),
-                                color = colors.accentSoft,
-                            ) {
-                                Text(
-                                    text = "${pin.visitCount} 场",
-                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                    color = colors.accent,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        } else {
-            // Hybrid Venue Search Hub (Built-in + Online Map POI)
-            item(key = "venue-search-box") {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = state.searchQuery,
-                        onValueChange = onSearchQueryChange,
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        shape = RoundedCornerShape(14.dp),
-                        placeholder = { Text("搜全球任意场馆：Zepp Shinjuku / 东京巨蛋 / 梅奔...") },
-                        leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
-                    )
-                    Text(
-                        text = "0ms 本地匹配 38 所核心日本会场 + 实时检索全球 OpenStreetMap 场馆（免 Key 免费，选中自动填坐标）",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = colors.muted,
-                    )
-                }
-            }
-
-            if (state.searchQuery.trim().length >= 2) {
-                item(key = "online-section-header") {
-                    Text(
-                        text = if (state.isSearchingOnline) "在线地图检索中..." else "在线地图检索结果 (Photon / OSM)",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = colors.accent,
-                    )
-                }
-                if (state.onlineVenues.isNotEmpty()) {
-                    item(key = "online-results-card") {
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(16.dp),
-                            color = colors.surface,
-                            border = BorderStroke(1.dp, colors.accent.copy(alpha = 0.35f)),
-                        ) {
-                            Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
-                                state.onlineVenues.forEachIndexed { idx, place ->
-                                    if (idx > 0) HorizontalDivider(color = colors.line)
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable { onQuickAddAtOnlineVenue(place) }
-                                            .padding(vertical = 10.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = place.name,
-                                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                                                color = colors.ink,
-                                            )
-                                            Text(
-                                                text = "${place.subtitle} (${"%.2f".format(place.latitude)}, ${"%.2f".format(place.longitude)})",
-                                                style = MaterialTheme.typography.labelMedium,
-                                                color = colors.muted,
-                                            )
-                                        }
-                                        Icon(
-                                            imageVector = Icons.Outlined.AddLocationAlt,
-                                            contentDescription = "Use online venue",
-                                            tint = colors.accent,
-                                            modifier = Modifier.size(20.dp),
-                                        )
-                                    }
+                            if (visits > 0) {
+                                Surface(shape = RoundedCornerShape(999.dp), color = colors.accentSoft) {
+                                    Text(
+                                        text = "已去 $visits 次",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = colors.accent,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                    )
                                 }
-                            }
-                        }
-                    }
-                }
-            }
-
-            item(key = "builtin-header") {
-                Text(
-                    text = "内置核心日本会场（${state.builtInVenues.size} 所）",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = colors.muted,
-                )
-            }
-
-            items(state.builtInVenues, key = { it.id }) { venue ->
-                val visits = state.visitCountByVenue[venue.id] ?: 0
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onQuickAddAtBuiltInVenue(venue) },
-                    shape = RoundedCornerShape(14.dp),
-                    color = colors.surface,
-                    border = BorderStroke(1.dp, colors.line),
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(14.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = listOfNotNull(venue.name, venue.nameZh).joinToString(" · "),
-                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                                color = colors.ink,
-                            )
-                            Text(
-                                text = listOfNotNull(venue.nameJa, venue.city, venue.category.uppercase()).joinToString(" / "),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = colors.muted,
-                            )
-                        }
-                        if (visits > 0) {
-                            Surface(shape = RoundedCornerShape(999.dp), color = colors.accentSoft) {
-                                Text(
-                                    text = "已去 $visits 次",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = colors.accent,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Outlined.Place,
+                                    contentDescription = null,
+                                    tint = colors.muted,
+                                    modifier = Modifier.size(18.dp),
                                 )
                             }
-                        } else {
-                            Icon(
-                                imageVector = Icons.Outlined.Place,
-                                contentDescription = null,
-                                tint = colors.muted,
-                                modifier = Modifier.size(18.dp),
-                            )
                         }
                     }
                 }
@@ -413,14 +596,258 @@ fun ExploreScreen(
 }
 
 @Composable
+private fun ExploreModeSwitcher(
+    activeTab: ExploreSubTab,
+    onSelect: (ExploreSubTab) -> Unit,
+) {
+    val colors = LocalStageLogColors.current
+    val items: List<Triple<ExploreSubTab, String, ImageVector>> = listOf(
+        Triple(ExploreSubTab.FOOTPRINT, "实景足迹", Icons.Outlined.Map),
+        Triple(ExploreSubTab.JAPAN_47, "日本制霸", Icons.Outlined.GridView),
+        Triple(ExploreSubTab.VENUES, "全网搜馆", Icons.Outlined.Public),
+    )
+    Surface(
+        shape = CircleShape,
+        color = colors.surfaceSubtle,
+        border = BorderStroke(0.8.dp, colors.line),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            items.forEach { (tab, label, icon) ->
+                val selected = activeTab == tab
+                val bg by animateColorAsState(
+                    targetValue = if (selected) colors.surface else colors.surfaceSubtle,
+                    animationSpec = tween(180, easing = FastOutSlowInEasing),
+                    label = "explore-seg-bg",
+                )
+                val fg by animateColorAsState(
+                    targetValue = if (selected) colors.accent else colors.muted,
+                    animationSpec = tween(180, easing = FastOutSlowInEasing),
+                    label = "explore-seg-fg",
+                )
+                Surface(
+                    onClick = { onSelect(tab) },
+                    shape = CircleShape,
+                    color = bg,
+                    shadowElevation = if (selected && !colors.isDark) 2.dp else 0.dp,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(vertical = 8.dp, horizontal = 6.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            tint = fg,
+                            modifier = Modifier.size(15.dp),
+                        )
+                        Spacer(modifier = Modifier.width(5.dp))
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            ),
+                            color = fg,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Japan47PrefecturesCard(
+    prefectureCounts: Map<String, Int>,
+    selectedCode: String?,
+    onSelectPrefecture: (String) -> Unit,
+) {
+    val colors = LocalStageLogColors.current
+    val litCount = prefectureCounts.count { it.value > 0 }
+    val progress = litCount / 47f
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        color = colors.surface,
+        border = BorderStroke(0.8.dp, colors.line),
+        shadowElevation = if (colors.isDark) 0.dp else 2.dp,
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Bottom,
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = "JAPAN CONQUEST · 47 都道府县",
+                        style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.8.sp),
+                        color = colors.accent,
+                    )
+                    Text(
+                        text = "日本参战制霸图",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = colors.ink,
+                    )
+                }
+                Row(
+                    verticalAlignment = Alignment.Bottom,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    Text(
+                        text = "$litCount",
+                        style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
+                        color = colors.accent,
+                    )
+                    Text(
+                        text = "/ 47",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = colors.muted,
+                        modifier = Modifier.padding(bottom = 4.dp),
+                    )
+                }
+            }
+
+            LinearProgressIndicator(
+                progress = { progress },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(6.dp)
+                    .clip(CircleShape),
+                color = colors.accent,
+                trackColor = colors.surfaceSubtle,
+            )
+
+            // 13x12 Japanese Cartogram Grid
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(340.dp),
+            ) {
+                val cols = 13
+                val rows = 12
+                val gap = 3.dp
+                val cellW = (maxWidth - gap * (cols - 1)) / cols
+                val cellH = (maxHeight - gap * (rows - 1)) / rows
+
+                JapanPrefectureCatalog.all.forEach { pref ->
+                    val count = prefectureCounts[pref.code] ?: 0
+                    val isSelected = selectedCode == pref.code
+                    val tileBg = when {
+                        count >= 4 -> colors.accent
+                        count >= 2 -> colors.accent.copy(alpha = 0.62f)
+                        count == 1 -> colors.accent.copy(alpha = 0.24f)
+                        else -> colors.surfaceSubtle
+                    }
+                    val textColor = when {
+                        count >= 2 -> colors.accentInk
+                        count == 1 -> colors.accent
+                        else -> colors.muted
+                    }
+                    val tileWidth = if (pref.code == "JP-01") cellW * 2 + gap else cellW
+                    val tileHeight = if (pref.code == "JP-01") cellH * 2 + gap else cellH
+                    val startCol = if (pref.code == "JP-01") pref.col - 1 else pref.col
+
+                    Surface(
+                        onClick = { onSelectPrefecture(pref.code) },
+                        shape = RoundedCornerShape(6.dp),
+                        color = tileBg,
+                        border = BorderStroke(
+                            width = if (isSelected) 1.5.dp else 0.5.dp,
+                            color = if (isSelected) colors.ink else colors.line.copy(alpha = 0.65f),
+                        ),
+                        modifier = Modifier
+                            .offset(
+                                x = (cellW + gap) * startCol,
+                                y = (cellH + gap) * pref.row,
+                            )
+                            .width(tileWidth)
+                            .height(tileHeight),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                text = if (pref.code == "JP-01") "北海道" else pref.nameJa.take(2),
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontSize = if (pref.code == "JP-01") 10.sp else 7.5.sp,
+                                    fontWeight = if (count > 0) FontWeight.Bold else FontWeight.Normal,
+                                    lineHeight = 9.sp,
+                                ),
+                                color = textColor,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Legend strip
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "点击任意区块查看当地场馆",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.muted,
+                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    LegendDot(color = colors.surfaceSubtle, label = "未去")
+                    LegendDot(color = colors.accent.copy(alpha = 0.24f), label = "1场")
+                    LegendDot(color = colors.accent.copy(alpha = 0.62f), label = "2-3")
+                    LegendDot(color = colors.accent, label = "4+")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LegendDot(color: Color, label: String) {
+    val colors = LocalStageLogColors.current
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(8.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(color),
+        )
+        Text(text = label, style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp), color = colors.muted)
+    }
+}
+
+@Composable
 private fun FootprintInteractiveMap(
     pins: List<FootprintPin>,
+    routePins: List<FootprintPin>,
     focusedPin: FootprintPin?,
     onSelectPin: (FootprintPin) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     if (LocalInspectionMode.current) {
-        FootprintRadarCanvas(pins = pins, modifier = modifier)
+        FootprintEditorialPreviewCanvas(
+            pins = pins,
+            showRoutes = routePins.size >= 2,
+            modifier = modifier,
+        )
         return
     }
 
@@ -428,9 +855,23 @@ private fun FootprintInteractiveMap(
     val colors = LocalStageLogColors.current
     val isDark = colors.isDark
     val accentArgb = colors.accent.toArgb()
-    val strokeArgb = colors.surface.toArgb()
+    val surfaceArgb = colors.surface.toArgb()
+    val inkArgb = colors.ink.toArgb()
+    val lineArgb = colors.line.toArgb()
 
-    val tileSource = TileSourceFactory.MAPNIK
+    // Soft dark-slate filter for Night mode (much smoother than harsh pure-black inversion)
+    val darkSlateFilter = remember {
+        ColorMatrixColorFilter(
+            ColorMatrix(
+                floatArrayOf(
+                    -0.78f, 0f, 0f, 0f, 215f,
+                    0f, -0.78f, 0f, 0f, 220f,
+                    0f, 0f, -0.72f, 0f, 232f,
+                    0f, 0f, 0f, 1f, 0f,
+                ),
+            ),
+        )
+    }
 
     val mapView = remember {
         Configuration.getInstance().apply {
@@ -439,13 +880,13 @@ private fun FootprintInteractiveMap(
             osmdroidTileCache = File(context.cacheDir, "osmdroid/tiles")
         }
         MapView(context).apply {
-            setTileSource(tileSource)
+            setTileSource(GSI_PALE_TILE_SOURCE)
             setMultiTouchControls(true)
             zoomController.setVisibility(CustomZoomButtonsController.Visibility.NEVER)
             isTilesScaledToDpi = true
-            minZoomLevel = 3.0
+            minZoomLevel = 5.0
             maxZoomLevel = 18.0
-            controller.setZoom(5.6)
+            controller.setZoom(6.0)
             controller.setCenter(GeoPoint(35.6812, 139.7671))
             setOnTouchListener { view, event ->
                 when (event.actionMasked) {
@@ -469,30 +910,53 @@ private fun FootprintInteractiveMap(
 
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
-            .background(colors.surfaceSubtle),
+            .background(if (isDark) Color(0xFF1A1E28) else Color(0xFFF4F6F9)),
     ) {
         AndroidView(
             factory = { mapView },
             update = { mv ->
-                mv.overlayManager.tilesOverlay.setColorFilter(
-                    if (isDark) TilesOverlay.INVERT_COLORS else null,
-                )
+                mv.overlayManager.tilesOverlay.setColorFilter(if (isDark) darkSlateFilter else null)
                 mv.overlays.clear()
                 val density = context.resources.displayMetrics.density
-                pins.forEach { pin ->
-                    val sizePx = ((16 + pin.visitCount.coerceAtMost(6) * 2) * density).toInt()
-                    val pinDrawable = GradientDrawable().apply {
-                        shape = GradientDrawable.OVAL
-                        setColor(accentArgb)
-                        setStroke((2.5f * density).toInt(), strokeArgb)
-                        setSize(sizePx, sizePx)
+
+                // Pilgrimage route line (chronological)
+                if (routePins.size >= 2) {
+                    val line = Polyline(mv).apply {
+                        setPoints(routePins.map { GeoPoint(it.latitude, it.longitude) })
+                        outlinePaint.color = android.graphics.Color.argb(
+                            135,
+                            android.graphics.Color.red(accentArgb),
+                            android.graphics.Color.green(accentArgb),
+                            android.graphics.Color.blue(accentArgb),
+                        )
+                        outlinePaint.strokeWidth = 2.6f * density
+                        outlinePaint.strokeCap = Paint.Cap.ROUND
+                        outlinePaint.pathEffect = android.graphics.DashPathEffect(
+                            floatArrayOf(10f * density, 7f * density),
+                            0f,
+                        )
                     }
+                    mv.overlays.add(line)
+                }
+
+                // Custom capsule markers
+                pins.forEach { pin ->
+                    val isFocused = focusedPin?.venueId == pin.venueId
+                    val pillDrawable = createCapsulePinDrawable(
+                        context = context,
+                        label = pin.venueName,
+                        count = pin.visitCount,
+                        isFocused = isFocused,
+                        accentArgb = accentArgb,
+                        surfaceArgb = surfaceArgb,
+                        inkArgb = inkArgb,
+                        lineArgb = lineArgb,
+                    )
                     val marker = Marker(mv).apply {
                         position = GeoPoint(pin.latitude, pin.longitude)
                         title = pin.venueName
                         snippet = "${pin.city} · ${pin.visitCount} 场"
-                        icon = pinDrawable
+                        icon = pillDrawable
                         setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
                         setOnMarkerClickListener { _, _ ->
                             onSelectPin(pin)
@@ -504,20 +968,20 @@ private fun FootprintInteractiveMap(
 
                 when {
                     focusedPin != null -> {
-                        mv.controller.animateTo(GeoPoint(focusedPin.latitude, focusedPin.longitude), 13.5, 400L)
+                        mv.controller.animateTo(GeoPoint(focusedPin.latitude, focusedPin.longitude), 13.5, 420L)
                     }
                     pins.size == 1 -> {
-                        mv.controller.setZoom(12.5)
+                        mv.controller.setZoom(12.2)
                         mv.controller.setCenter(GeoPoint(pins.first().latitude, pins.first().longitude))
                     }
                     pins.size > 1 -> {
-                        val north = pins.maxOf { it.latitude } + 0.6
-                        val south = pins.minOf { it.latitude } - 0.6
-                        val east = pins.maxOf { it.longitude } + 0.6
-                        val west = pins.minOf { it.longitude } - 0.6
+                        val north = pins.maxOf { it.latitude } + 0.7
+                        val south = pins.minOf { it.latitude } - 0.7
+                        val east = pins.maxOf { it.longitude } + 0.7
+                        val west = pins.minOf { it.longitude } - 0.7
                         mv.post {
                             runCatching {
-                                mv.zoomToBoundingBox(BoundingBox(north, east, south, west), false, (32 * density).toInt())
+                                mv.zoomToBoundingBox(BoundingBox(north, east, south, west), false, (40 * density).toInt())
                             }
                         }
                     }
@@ -529,76 +993,233 @@ private fun FootprintInteractiveMap(
     }
 }
 
+private fun createCapsulePinDrawable(
+    context: Context,
+    label: String,
+    count: Int,
+    isFocused: Boolean,
+    accentArgb: Int,
+    surfaceArgb: Int,
+    inkArgb: Int,
+    lineArgb: Int,
+): BitmapDrawable {
+    val d = context.resources.displayMetrics.density
+    val shortName = if (label.length > 14) label.take(13) + "…" else label
+    val displayText = "$shortName · $count"
+
+    val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = if (isFocused) android.graphics.Color.WHITE else inkArgb
+        textSize = 11f * d
+        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+    }
+    val textWidth = textPaint.measureText(displayText)
+    val dotSize = 7f * d
+    val padH = 9f * d
+    val gap = 5f * d
+    val pillH = 26f * d
+    val pillW = padH + dotSize + gap + textWidth + padH
+    val shadowPad = 4f * d
+
+    val bmpW = (pillW + shadowPad * 2).roundToInt().coerceAtLeast(1)
+    val bmpH = (pillH + shadowPad * 2).roundToInt().coerceAtLeast(1)
+    val bitmap = Bitmap.createBitmap(bmpW, bmpH, Bitmap.Config.ARGB_8888)
+    val canvas = android.graphics.Canvas(bitmap)
+
+    val rect = RectF(shadowPad, shadowPad, shadowPad + pillW, shadowPad + pillH)
+    val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = if (isFocused) accentArgb else surfaceArgb
+        setShadowLayer(3f * d, 0f, 1.5f * d, android.graphics.Color.argb(46, 0, 0, 0))
+    }
+    canvas.drawRoundRect(rect, pillH / 2f, pillH / 2f, bgPaint)
+
+    val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1f * d
+        color = if (isFocused) accentArgb else lineArgb
+    }
+    canvas.drawRoundRect(rect, pillH / 2f, pillH / 2f, borderPaint)
+
+    val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = if (isFocused) android.graphics.Color.WHITE else accentArgb
+    }
+    val dotCx = rect.left + padH + dotSize / 2f
+    val dotCy = rect.centerY()
+    canvas.drawCircle(dotCx, dotCy, dotSize / 2f, dotPaint)
+
+    val fm = textPaint.fontMetrics
+    val textY = rect.centerY() - (fm.ascent + fm.descent) / 2f
+    canvas.drawText(displayText, rect.left + padH + dotSize + gap, textY, textPaint)
+
+    return BitmapDrawable(context.resources, bitmap)
+}
+
 @Composable
-private fun FootprintRadarCanvas(
+private fun FootprintEditorialPreviewCanvas(
     pins: List<FootprintPin>,
+    showRoutes: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalStageLogColors.current
-    Box(
-        modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
-            .background(colors.surfaceSubtle),
+    val seaColor = if (colors.isDark) Color(0xFF151923) else Color(0xFFEAF0F6)
+    val landColor = if (colors.isDark) Color(0xFF212633) else Color(0xFFF9F9FA)
+    val roadColor = if (colors.isDark) Color(0xFF2E3546) else Color(0xFFE3E7EE)
+
+    BoxWithConstraints(
+        modifier = modifier.background(seaColor),
     ) {
+        val wDp = maxWidth
+        val hDp = maxHeight
         Canvas(modifier = Modifier.fillMaxSize()) {
-            // Subtle coordinate graticule
-            val cols = 6
-            val rows = 4
-            for (i in 1 until cols) {
-                val x = size.width * i / cols
-                drawLine(colors.line.copy(alpha = 0.6f), Offset(x, 0f), Offset(x, size.height), strokeWidth = 1f)
+            // Subtle pale Japan archipelago silhouette for realistic GSI Pale preview
+            val honshu = Path().apply {
+                moveTo(size.width * 0.14f, size.height * 0.72f)
+                cubicTo(size.width * 0.30f, size.height * 0.64f, size.width * 0.44f, size.height * 0.56f, size.width * 0.58f, size.height * 0.50f)
+                cubicTo(size.width * 0.72f, size.height * 0.44f, size.width * 0.80f, size.height * 0.28f, size.width * 0.84f, size.height * 0.14f)
+                lineTo(size.width * 0.90f, size.height * 0.18f)
+                cubicTo(size.width * 0.86f, size.height * 0.36f, size.width * 0.78f, size.height * 0.54f, size.width * 0.66f, size.height * 0.64f)
+                cubicTo(size.width * 0.52f, size.height * 0.72f, size.width * 0.34f, size.height * 0.78f, size.width * 0.18f, size.height * 0.80f)
+                close()
             }
-            for (j in 1 until rows) {
-                val y = size.height * j / rows
-                drawLine(colors.line.copy(alpha = 0.6f), Offset(0f, y), Offset(size.width, y), strokeWidth = 1f)
-            }
+            drawPath(honshu, color = landColor)
+            drawPath(honshu, color = roadColor, style = Stroke(width = 1.2.dp.toPx()))
+
+            // Subtle Shinkansen / highway pale contour lines
+            drawLine(
+                color = roadColor.copy(alpha = 0.7f),
+                start = Offset(size.width * 0.22f, size.height * 0.74f),
+                end = Offset(size.width * 0.78f, size.height * 0.34f),
+                strokeWidth = 1.dp.toPx(),
+            )
+            drawLine(
+                color = roadColor.copy(alpha = 0.45f),
+                start = Offset(0f, size.height * 0.52f),
+                end = Offset(size.width, size.height * 0.52f),
+                strokeWidth = 0.8.dp.toPx(),
+            )
+            drawLine(
+                color = roadColor.copy(alpha = 0.45f),
+                start = Offset(size.width * 0.58f, 0f),
+                end = Offset(size.width * 0.58f, size.height),
+                strokeWidth = 0.8.dp.toPx(),
+            )
 
             if (pins.isEmpty()) return@Canvas
 
-            val minLon = (pins.minOf { it.longitude } - 2.5).coerceAtMost(128.0)
-            val maxLon = (pins.maxOf { it.longitude } + 2.5).coerceAtLeast(143.0)
-            val minLat = (pins.minOf { it.latitude } - 1.5).coerceAtMost(31.0)
-            val maxLat = (pins.maxOf { it.latitude } + 1.5).coerceAtLeast(43.0)
+            val minLon = 134.4
+            val maxLon = 141.0
+            val minLat = 33.8
+            val maxLat = 36.8
 
-            val padX = 24.dp.toPx()
-            val padY = 20.dp.toPx()
-            val drawW = (size.width - padX * 2).coerceAtLeast(1f)
-            val drawH = (size.height - padY * 2).coerceAtLeast(1f)
-
-            val mapped = pins.map { pin ->
-                val nx = ((pin.longitude - minLon) / (maxLon - minLon)).toFloat().coerceIn(0f, 1f)
-                val ny = (1.0 - (pin.latitude - minLat) / (maxLat - minLat)).toFloat().coerceIn(0f, 1f)
-                Offset(padX + nx * drawW, padY + ny * drawH) to pin
+            val pts = pins.map { pin ->
+                val nx = ((pin.longitude - minLon) / (maxLon - minLon)).toFloat().coerceIn(0.14f, 0.86f)
+                val ny = (1.0 - (pin.latitude - minLat) / (maxLat - minLat)).toFloat().coerceIn(0.20f, 0.82f)
+                Offset(size.width * nx, size.height * ny)
             }
 
-            // Connect chronological/visited pins with subtle route lines
-            for (i in 0 until mapped.lastIndex) {
-                drawLine(
-                    color = colors.accent.copy(alpha = 0.25f),
-                    start = mapped[i].first,
-                    end = mapped[i + 1].first,
-                    strokeWidth = 2.dp.toPx(),
+            if (showRoutes && pts.size >= 2) {
+                val routePath = Path().apply {
+                    moveTo(pts.first().x, pts.first().y)
+                    for (i in 1 until pts.size) {
+                        val prev = pts[i - 1]
+                        val curr = pts[i]
+                        val midX = (prev.x + curr.x) / 2f
+                        val midY = (prev.y + curr.y) / 2f - 18.dp.toPx()
+                        quadraticTo(midX, midY, curr.x, curr.y)
+                    }
+                }
+                drawPath(
+                    path = routePath,
+                    color = colors.accent.copy(alpha = 0.55f),
+                    style = Stroke(
+                        width = 2.dp.toPx(),
+                        cap = StrokeCap.Round,
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 8f)),
+                    ),
                 )
             }
 
-            mapped.forEach { (pt, pin) ->
-                val radius = (5.dp + (pin.visitCount.coerceAtMost(5) * 1.4f).dp).toPx()
-                drawCircle(color = colors.accent.copy(alpha = 0.22f), radius = radius * 1.9f, center = pt)
-                drawCircle(color = colors.accent, radius = radius, center = pt)
-                drawCircle(color = colors.surface, radius = radius * 0.35f, center = pt)
+            pts.forEach { pt ->
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(colors.accent.copy(alpha = 0.28f), Color.Transparent),
+                        center = pt,
+                        radius = 22.dp.toPx(),
+                    ),
+                    radius = 22.dp.toPx(),
+                    center = pt,
+                )
+            }
+        }
+
+        // Render real Compose capsule pills on preview canvas
+        val minLon = 134.4
+        val maxLon = 141.0
+        val minLat = 33.8
+        val maxLat = 36.8
+        pins.forEachIndexed { idx, pin ->
+            val nx = ((pin.longitude - minLon) / (maxLon - minLon)).toFloat().coerceIn(0.14f, 0.78f)
+            val ny = (1.0 - (pin.latitude - minLat) / (maxLat - minLat)).toFloat().coerceIn(0.20f, 0.80f)
+            val isLead = idx == 0
+            val ySpreadOffset = when (idx) {
+                0 -> (-24).dp
+                1 -> 12.dp
+                2 -> (-6).dp
+                else -> (-13).dp
+            }
+            Surface(
+                shape = CircleShape,
+                color = if (isLead) colors.accent else colors.surface,
+                border = BorderStroke(0.8.dp, if (isLead) colors.accent else colors.line),
+                shadowElevation = 4.dp,
+                modifier = Modifier.offset(
+                    x = wDp * nx - 44.dp,
+                    y = hDp * ny + ySpreadOffset,
+                ),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .clip(CircleShape)
+                            .background(if (isLead) colors.accentInk else colors.accent),
+                    )
+                    Text(
+                        text = "${pin.venueName.take(14)} · ${pin.visitCount}",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                        ),
+                        color = if (isLead) colors.accentInk else colors.ink,
+                        maxLines = 1,
+                    )
+                }
             }
         }
     }
 }
 
 private val previewPins = listOf(
-    FootprintPin("tokyo-dome", "Tokyo Dome", "Tokyo", "Japan", 35.7056, 139.7519, 4),
-    FootprintPin("k-arena-yokohama", "K-Arena Yokohama", "Yokohama", "Japan", 35.4646, 139.6305, 2),
-    FootprintPin("belluna-dome", "Belluna Dome", "Tokorozawa", "Japan", 35.7684, 139.4205, 2),
-    FootprintPin("osaka-jo-hall", "Osaka-Jo Hall", "Osaka", "Japan", 34.6901, 135.5300, 1),
+    FootprintPin("tokyo-dome", "Tokyo Dome", "Tokyo", "Japan", 35.7056, 139.7519, 4, "JP-13", "2026-10-18"),
+    FootprintPin("k-arena-yokohama", "K-Arena", "Yokohama", "Japan", 35.4646, 139.6305, 2, "JP-14", "2026-03-14"),
+    FootprintPin("belluna-dome", "Belluna Dome", "Tokorozawa", "Japan", 35.7684, 139.4205, 2, "JP-11", "2026-06-21"),
+    FootprintPin("osaka-jo-hall", "Osaka-Jo Hall", "Osaka", "Japan", 34.6901, 135.5300, 1, "JP-27", "2026-01-25"),
 )
 
-@Preview(showBackground = true, widthDp = 412, heightDp = 915, name = "Explore Footprint")
+private val previewPrefCounts = mapOf(
+    "JP-13" to 5,
+    "JP-14" to 3,
+    "JP-11" to 2,
+    "JP-12" to 2,
+    "JP-27" to 2,
+    "JP-23" to 1,
+    "JP-40" to 1,
+)
+
+@Preview(showBackground = true, widthDp = 412, heightDp = 915, name = "Explore Footprint Pale Map")
 @Composable
 fun ExploreFootprintPreview() {
     StageLogTheme(mode = StageLogThemeMode.CLASSIC) {
@@ -607,6 +1228,8 @@ fun ExploreFootprintPreview() {
                 state = ExploreUiState(
                     activeTab = ExploreSubTab.FOOTPRINT,
                     pins = previewPins,
+                    routePins = previewPins.reversed(),
+                    prefectureCounts = previewPrefCounts,
                     unlockedCities = listOf("Tokyo", "Yokohama", "Tokorozawa", "Osaka"),
                     mappedEventCount = 9,
                 ),
@@ -619,49 +1242,42 @@ fun ExploreFootprintPreview() {
     }
 }
 
-@Preview(showBackground = true, widthDp = 412, heightDp = 915, name = "Explore Hybrid Venue Search")
+@Preview(showBackground = true, widthDp = 412, heightDp = 915, name = "Explore Japan 47 Conquest")
 @Composable
-fun ExploreHybridSearchPreview() {
+fun ExploreJapan47Preview() {
     StageLogTheme(mode = StageLogThemeMode.CLASSIC) {
         Surface(color = LocalStageLogColors.current.canvas) {
             ExploreScreen(
                 state = ExploreUiState(
-                    activeTab = ExploreSubTab.VENUES,
-                    searchQuery = "Zepp",
-                    onlineVenues = listOf(
-                        OnlineVenueResult(
-                            id = "osm:101",
-                            name = "Zepp Shinjuku (TOKYO)",
-                            subtitle = "Kabukicho · Shinjuku · Tokyo · Japan",
-                            city = "Tokyo",
-                            country = "Japan",
-                            latitude = 35.6957,
-                            longitude = 139.7005,
-                        ),
-                        OnlineVenueResult(
-                            id = "osm:102",
-                            name = "Zepp Haneda (TOKYO)",
-                            subtitle = "Haneda Innovation City · Ota · Tokyo · Japan",
-                            city = "Tokyo",
-                            country = "Japan",
-                            latitude = 35.5504,
-                            longitude = 139.7544,
-                        ),
-                    ),
-                    builtInVenues = listOf(
-                        BuiltInVenue(
-                            id = "zepp-divercity",
-                            name = "Zepp DiverCity (TOKYO)",
-                            nameJa = "Zepp DiverCity",
-                            nameZh = "台场 Zepp",
-                            city = "Tokyo",
-                            country = "Japan",
-                            category = "livehouse",
-                            latitude = 35.6251,
-                            longitude = 139.7755,
-                        ),
-                    ),
-                    visitCountByVenue = mapOf("zepp-divercity" to 2),
+                    activeTab = ExploreSubTab.JAPAN_47,
+                    pins = previewPins,
+                    routePins = previewPins.reversed(),
+                    prefectureCounts = previewPrefCounts,
+                    unlockedCities = listOf("Tokyo", "Yokohama", "Tokorozawa", "Osaka"),
+                    mappedEventCount = 9,
+                ),
+                onTabSelected = {},
+                onSearchQueryChange = {},
+                onQuickAddAtBuiltInVenue = {},
+                onQuickAddAtOnlineVenue = {},
+            )
+        }
+    }
+}
+
+@Preview(showBackground = true, widthDp = 412, heightDp = 915, name = "Explore Footprint Night")
+@Composable
+fun ExploreFootprintNightPreview() {
+    StageLogTheme(mode = StageLogThemeMode.NIGHT) {
+        Surface(color = LocalStageLogColors.current.canvas) {
+            ExploreScreen(
+                state = ExploreUiState(
+                    activeTab = ExploreSubTab.FOOTPRINT,
+                    pins = previewPins,
+                    routePins = previewPins.reversed(),
+                    prefectureCounts = previewPrefCounts,
+                    unlockedCities = listOf("Tokyo", "Yokohama", "Tokorozawa", "Osaka"),
+                    mappedEventCount = 9,
                 ),
                 onTabSelected = {},
                 onSearchQueryChange = {},

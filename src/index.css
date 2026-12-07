@@ -6168,3 +6168,249 @@ textarea:focus {
   border-color: rgba(255, 255, 255, 0.16);
   color: #f4f2ee;
 }
+
+
+/* ===== Scheme A: GSI Pale Map, Capsule Pins & Japan 47 Conquest Grid ===== */
+.footprint-map-container {
+  position: relative;
+}
+
+.footprint-map-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  padding: 0.75rem 0.9rem;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+  flex-wrap: wrap;
+}
+
+.footprint-mode-pill {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--surface-subtle, #f4f5f7);
+  border: 1px solid var(--line);
+  gap: 3px;
+}
+
+.footprint-mode-btn {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+  padding: 0.36rem 0.8rem;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 180ms ease, color 180ms ease, box-shadow 180ms ease;
+}
+
+.footprint-mode-btn.is-active {
+  background: var(--surface);
+  color: var(--accent);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+}
+
+.footprint-route-toggle {
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 0.36rem 0.78rem;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: all 180ms ease;
+}
+
+.footprint-route-toggle.is-active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.app-shell[data-theme="night"] .footprint-map--pale .leaflet-tile-pane {
+  filter: invert(0.88) hue-rotate(188deg) saturate(0.45) brightness(0.92) contrast(0.95);
+}
+
+.footprint-pill-icon-wrapper {
+  background: transparent;
+  border: 0;
+}
+
+.footprint-pill-marker {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.96);
+  color: #16181d;
+  border: 1px solid rgba(0, 0, 0, 0.1);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.14);
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+  transform: translate(-10%, -20%);
+}
+
+.footprint-pill-marker--upcoming {
+  background: var(--accent, #e04b6e);
+  color: #fff;
+  border-color: transparent;
+}
+
+.footprint-pill-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent, #e04b6e);
+  flex-shrink: 0;
+}
+
+.footprint-pill-marker--upcoming .footprint-pill-dot {
+  background: #fff;
+}
+
+.japan47-board {
+  padding: 1.25rem;
+  display: grid;
+  gap: 1rem;
+  background: var(--surface);
+}
+
+.japan47-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+}
+
+.japan47-eyebrow {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--accent);
+}
+
+.japan47-header h3 {
+  margin: 0.15rem 0 0;
+  font-size: 1.15rem;
+}
+
+.japan47-score strong {
+  font-size: 1.8rem;
+  color: var(--accent);
+}
+
+.japan47-score span {
+  margin-left: 4px;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.japan47-progress {
+  height: 7px;
+  border-radius: 999px;
+  background: var(--surface-subtle, #f0f1f4);
+  overflow: hidden;
+}
+
+.japan47-progress-fill {
+  height: 100%;
+  background: var(--accent);
+  border-radius: 999px;
+  transition: width 260ms ease;
+}
+
+.japan47-grid {
+  display: grid;
+  grid-template-columns: repeat(13, minmax(0, 1fr));
+  grid-template-rows: repeat(12, 32px);
+  gap: 4px;
+  max-width: 680px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+.japan47-tile {
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface-subtle, #f3f4f7);
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  transition: transform 140ms ease, border-color 140ms ease;
+}
+
+.japan47-tile:hover {
+  transform: translateY(-1px);
+  border-color: var(--accent);
+}
+
+.japan47-tile.is-selected {
+  border: 2px solid var(--ink);
+}
+
+.japan47-tile--t1 {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  color: var(--accent);
+}
+
+.japan47-tile--t2 {
+  background: color-mix(in srgb, var(--accent) 62%, transparent);
+  color: #fff;
+}
+
+.japan47-tile--t3 {
+  background: var(--accent);
+  color: #fff;
+}
+
+.japan47-detail {
+  padding: 0.9rem 1rem;
+  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--line));
+  background: var(--surface-subtle, #f7f8fa);
+  display: grid;
+  gap: 0.5rem;
+}
+
+.japan47-detail-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.9rem;
+}
+
+.japan47-detail-head span {
+  color: var(--accent);
+  font-weight: 700;
+  font-size: 0.8rem;
+}
+
+.japan47-detail ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.35rem;
+}
+
+.japan47-detail li {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.84rem;
+}
+
+.japan47-detail p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.84rem;
+}

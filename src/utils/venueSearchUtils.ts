@@ -88,8 +88,56 @@ const getBuiltInCandidate = (venue: Venue): VenueCandidate => ({
   names: [venue.name, venue.nameJa, venue.nameZh].filter(isPresentString),
 });
 
+const VENUE_TYPO_FIXES: Array<[string, string]> = [
+  ["diversity", "divercity"],
+  ["diver city", "divercity"],
+  ["budoukan", "budokan"],
+  ["shinjyuku", "shinjuku"],
+  ["yokohma", "yokohama"],
+  ["stellaball", "stellar ball"],
+  ["liquid room", "liquidroom"],
+];
+
+const levenshtein = (a: string, b: string): number => {
+  if (a === b) return 0;
+  if (!a.length) return b.length;
+  if (!b.length) return a.length;
+  const prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+  const curr = new Array<number>(b.length + 1);
+  for (let i = 1; i <= a.length; i++) {
+    curr[0] = i;
+    for (let j = 1; j <= b.length; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      curr[j] = Math.min(curr[j - 1] + 1, prev[j] + 1, prev[j - 1] + cost);
+    }
+    for (let j = 0; j <= b.length; j++) prev[j] = curr[j];
+  }
+  return prev[b.length];
+};
+
+const fixVenueQueryTypos = (q: string) =>
+  VENUE_TYPO_FIXES.reduce((acc, [bad, good]) => acc.replaceAll(bad, good), q);
+
+const fuzzyTokensMatch = (query: string, searchText: string): boolean => {
+  const qTokens = query.split(/[\s\-_/・·]+/).filter((t) => t.length >= 2);
+  if (qTokens.length === 0) return false;
+  const cTokens = searchText.split(/[\s\-_/・·()（）]+/).filter(Boolean);
+  return qTokens.every((qt) => {
+    const maxDist = qt.length >= 7 ? 2 : qt.length >= 4 ? 1 : 0;
+    return (
+      searchText.includes(qt) ||
+      cTokens.some(
+        (ct) =>
+          ct.includes(qt) ||
+          qt.includes(ct) ||
+          (maxDist > 0 && Math.abs(ct.length - qt.length) <= maxDist && levenshtein(qt, ct) <= maxDist),
+      )
+    );
+  });
+};
+
 export const searchVenues = (venues: Venue[], query: string, limit = 20): VenueCandidate[] => {
-  const normalizedQuery = normalizeVenueSearchText(query);
+  const normalizedQuery = fixVenueQueryTypos(normalizeVenueSearchText(query));
   const candidates = venues.map(getBuiltInCandidate);
 
   if (!normalizedQuery) {
@@ -114,6 +162,7 @@ export const searchVenues = (venues: Venue[], query: string, limit = 20): VenueC
       if (location.some((item) => item.includes(normalizedQuery))) score += 35;
       if (category.includes(normalizedQuery)) score += 20;
       if (candidate.searchText.includes(normalizedQuery)) score += 10;
+      if (score === 0 && fuzzyTokensMatch(normalizedQuery, candidate.searchText)) score += 40;
 
       return { candidate, score };
     })

@@ -20,6 +20,7 @@ import javax.inject.Inject
 
 enum class ExploreSubTab {
     FOOTPRINT,
+    JAPAN_47,
     VENUES,
 }
 
@@ -31,11 +32,15 @@ data class FootprintPin(
     val latitude: Double,
     val longitude: Double,
     val visitCount: Int,
+    val prefectureCode: String? = null,
+    val latestDate: String = "",
 )
 
 data class ExploreUiState(
     val activeTab: ExploreSubTab = ExploreSubTab.FOOTPRINT,
     val pins: List<FootprintPin> = emptyList(),
+    val routePins: List<FootprintPin> = emptyList(),
+    val prefectureCounts: Map<String, Int> = emptyMap(),
     val unlockedCities: List<String> = emptyList(),
     val mappedEventCount: Int = 0,
     val searchQuery: String = "",
@@ -75,6 +80,14 @@ class ExploreViewModel @Inject constructor(
             .groupBy { it.first.venueId.ifBlank { it.first.venueName } }
             .map { (key, list) ->
                 val lead = list.first()
+                val builtIn = venueStore.findById(lead.first.venueId)
+                val prefCode = JapanPrefectureCatalog.resolvePrefectureCode(
+                    city = lead.first.city,
+                    prefecture = builtIn?.prefecture,
+                    country = lead.first.country,
+                    lat = lead.second,
+                    lon = lead.third,
+                )
                 FootprintPin(
                     venueId = key,
                     venueName = lead.first.venueName,
@@ -83,9 +96,35 @@ class ExploreViewModel @Inject constructor(
                     latitude = lead.second,
                     longitude = lead.third,
                     visitCount = list.size,
+                    prefectureCode = prefCode,
+                    latestDate = list.maxOfOrNull { it.first.date }.orEmpty(),
                 )
             }
             .sortedByDescending { it.visitCount }
+
+        val pinByKey = pins.associateBy { it.venueId }
+        val routePins = mappable
+            .sortedBy { it.first.date }
+            .mapNotNull { pinByKey[it.first.venueId.ifBlank { it.first.venueName }] }
+            .fold(mutableListOf<FootprintPin>()) { acc, pin ->
+                if (acc.lastOrNull()?.venueId != pin.venueId) acc.add(pin)
+                acc
+            }
+
+        val prefCounts = mutableMapOf<String, Int>()
+        mappable.forEach { (event, lat, lon) ->
+            val builtIn = venueStore.findById(event.venueId)
+            val code = JapanPrefectureCatalog.resolvePrefectureCode(
+                city = event.city,
+                prefecture = builtIn?.prefecture,
+                country = event.country,
+                lat = lat,
+                lon = lon,
+            )
+            if (code != null) {
+                prefCounts[code] = (prefCounts[code] ?: 0) + 1
+            }
+        }
 
         val cities = mappable.mapNotNull { it.first.city.takeIf { c -> c.isNotBlank() } }.distinct()
         val visitCounts = events.groupingBy { it.venueId.ifBlank { it.venueName } }.eachCount()
@@ -93,6 +132,8 @@ class ExploreViewModel @Inject constructor(
         ExploreUiState(
             activeTab = tab,
             pins = pins,
+            routePins = routePins,
+            prefectureCounts = prefCounts,
             unlockedCities = cities,
             mappedEventCount = mappable.size,
             searchQuery = query,

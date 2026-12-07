@@ -68,6 +68,8 @@ export function VenueCombobox({
   const { t } = useTranslation();
   const [query, setQuery] = useState(() => getDisplayValue(value, venues));
   const [isOpen, setIsOpen] = useState(false);
+  const [onlineResults, setOnlineResults] = useState<VenueCandidate[]>([]);
+  const [isSearchingOnline, setIsSearchingOnline] = useState(false);
   const [customMode, setCustomMode] = useState(false);
   const [customError, setCustomError] = useState("");
   const [isSavingCustomVenue, setIsSavingCustomVenue] = useState(false);
@@ -150,7 +152,74 @@ export function VenueCombobox({
 
     return dedupedHistory.filter((candidate) => candidate.searchText.includes(normalizedQuery)).slice(0, 8);
   }, [customHistory, customVenues, normalizedQuery]);
-  const hasResults = builtInResults.length > 0 || customVenueResults.length > 0 || customResults.length > 0;
+  const hasResults =
+    builtInResults.length > 0 ||
+    onlineResults.length > 0 ||
+    customVenueResults.length > 0 ||
+    customResults.length > 0;
+
+  useEffect(() => {
+    const trimmed = query.trim();
+    if (!isOpen || trimmed.length < 2) {
+      setOnlineResults([]);
+      setIsSearchingOnline(false);
+      return;
+    }
+
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      setIsSearchingOnline(true);
+      try {
+        const res = await fetch(
+          `/api/search-venues?q=${encodeURIComponent(trimmed)}&lang=ja&limit=6`,
+          { signal: controller.signal },
+        );
+        if (!res.ok) {
+          setOnlineResults([]);
+          return;
+        }
+        const data = (await res.json()) as {
+          results?: Array<{
+            id: string;
+            name: string;
+            subtitle?: string;
+            city?: string;
+            country?: string;
+            latitude: number;
+            longitude: number;
+          }>;
+        };
+        const mapped: VenueCandidate[] = (data.results ?? []).map((item) => ({
+          id: item.id,
+          venueId: item.id,
+          venueName: item.name,
+          city: item.city || "",
+          country: item.country || "Japan",
+          latitude: item.latitude,
+          longitude: item.longitude,
+          isCustomVenue: true,
+          label: item.name,
+          detail: item.subtitle || [item.city, item.country].filter(Boolean).join(" / "),
+          searchText: normalizeVenueSearchText(`${item.name} ${item.subtitle ?? ""} ${item.city ?? ""}`),
+          source: "custom",
+        }));
+        setOnlineResults(mapped);
+      } catch {
+        if (!controller.signal.aborted) {
+          setOnlineResults([]);
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setIsSearchingOnline(false);
+        }
+      }
+    }, 350);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [isOpen, query]);
   const canUseCustom = query.trim().length > 0;
   const showCustomVenueLabel = customVenueResults.length > 0;
   const showRecentCustomLabel = customResults.length > 0;
@@ -326,6 +395,29 @@ export function VenueCombobox({
                   <em>{t("venueSearch.builtInVenue")}</em>
                 </button>
               ))}
+              {onlineResults.length > 0 ? (
+                <>
+                  <span className="venue-combobox__group-label">Google Maps 全网检索</span>
+                  {onlineResults.map((candidate) => (
+                    <button
+                      className="venue-combobox__option"
+                      key={`online-${candidate.id}`}
+                      type="button"
+                      onMouseDown={(event) => event.preventDefault()}
+                      onClick={() => selectCandidate(candidate)}
+                    >
+                      <MapPin size={16} aria-hidden="true" />
+                      <span>
+                        <strong>{candidate.label}</strong>
+                        <small>{candidate.detail}</small>
+                      </span>
+                      <em>Google Maps</em>
+                    </button>
+                  ))}
+                </>
+              ) : isSearchingOnline ? (
+                <span className="venue-combobox__group-label">Google Maps 检索中…</span>
+              ) : null}
               {showCustomVenueLabel ? (
                 <span className="venue-combobox__group-label">{t("venueSearch.myCustomVenues")}</span>
               ) : null}

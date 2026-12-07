@@ -100,19 +100,14 @@ data class BuiltInVenue(
     val capacity: Int? = null,
     val supportedSeatMap: Boolean = false,
 ) {
-    fun matches(query: String): Boolean {
-        val q = query.trim().lowercase()
-        if (q.isEmpty()) return true
-        val jaQ = VenueQueryNormalizer.toJapaneseVariant(q).lowercase()
-        val compactQ = VenueQueryNormalizer.compactKey(q)
+    fun matchScore(query: String): Int {
+        val q = query.trim()
+        if (q.isEmpty()) return 1
         val fields = listOfNotNull(name, nameJa, nameZh, city, prefecture, region) + aliases
-        return fields.any { field ->
-            val lower = field.lowercase()
-            lower.contains(q) ||
-                lower.contains(jaQ) ||
-                VenueQueryNormalizer.compactKey(field).contains(compactQ)
-        }
+        return fields.maxOfOrNull { VenueQueryNormalizer.fuzzyMatchScore(q, it) } ?: 0
     }
+
+    fun matches(query: String): Boolean = matchScore(query) > 0
 }
 
 @Serializable

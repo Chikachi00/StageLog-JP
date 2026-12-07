@@ -22,8 +22,16 @@ class BuiltInVenueStore @Inject constructor(
 
     fun getAll(): List<BuiltInVenue> = catalog.venues
 
-    fun search(query: String): List<BuiltInVenue> =
-        catalog.venues.filter { it.matches(query) }
+    fun search(query: String): List<BuiltInVenue> {
+        if (query.isBlank()) return catalog.venues
+        return catalog.venues
+            .mapNotNull { venue ->
+                val score = venue.matchScore(query)
+                if (score > 0) venue to score else null
+            }
+            .sortedByDescending { it.second }
+            .map { it.first }
+    }
 
     fun findById(id: String): BuiltInVenue? =
         catalog.venues.firstOrNull { it.id == id }
