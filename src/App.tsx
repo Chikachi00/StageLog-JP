@@ -41,6 +41,7 @@ const VenuesPage = lazy(() =>
 );
 import { useAuth } from "./context/AuthContext";
 import { useUserSettings } from "./context/UserSettingsContext";
+import { supabase } from "./lib/supabase";
 import { createSampleEvents } from "./data/sampleEvents";
 import { getVenueById, getVenueSearchText, venues } from "./data/venues";
 import {
@@ -1743,6 +1744,58 @@ function App() {
   useEffect(() => {
     syncViewToUrl(activeView, false);
   }, [activeView]);
+
+  // Cross-device real-time & foreground sync (Supabase Realtime + focus/visibility + gentle foreground interval)
+  useEffect(() => {
+    if (!isCloudMode || !user || !supabase) {
+      return undefined;
+    }
+
+    let lastSyncAt = Date.now();
+    const triggerRefresh = (force = false) => {
+      const now = Date.now();
+      if (!force && now - lastSyncAt < 6000) return;
+      lastSyncAt = now;
+      void refreshEvents();
+      void refreshTicketApplications();
+    };
+
+    const channel = supabase
+      .channel(`stagelog-sync-${user.id}`)
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "events", filter: `user_id=eq.${user.id}` },
+        () => triggerRefresh(true),
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "ticket_applications", filter: `user_id=eq.${user.id}` },
+        () => triggerRefresh(true),
+      )
+      .subscribe();
+
+    const handleFocus = () => triggerRefresh(false);
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible") {
+        triggerRefresh(false);
+      }
+    };
+
+    window.addEventListener("focus", handleFocus);
+    document.addEventListener("visibilitychange", handleVisibility);
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        triggerRefresh(false);
+      }
+    }, 20000);
+
+    return () => {
+      window.removeEventListener("focus", handleFocus);
+      document.removeEventListener("visibilitychange", handleVisibility);
+      window.clearInterval(intervalId);
+      void supabase?.removeChannel(channel);
+    };
+  }, [isCloudMode, user, refreshEvents, refreshTicketApplications]);
 
   useEffect(() => {
     const handlePopState = () => {

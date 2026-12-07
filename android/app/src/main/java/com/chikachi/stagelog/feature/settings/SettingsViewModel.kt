@@ -6,6 +6,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.chikachi.stagelog.core.data.PreferencesStore
 import com.chikachi.stagelog.core.designsystem.StageLogThemeMode
+import com.chikachi.stagelog.core.model.EventRecord
+import com.chikachi.stagelog.core.model.TicketApplication
 import com.chikachi.stagelog.core.network.AuthUserState
 import com.chikachi.stagelog.core.network.SupabaseService
 import com.chikachi.stagelog.core.repository.EventRepository
@@ -23,6 +25,13 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.time.LocalDate
 import javax.inject.Inject
+
+data class PendingSyncConflict(
+    val cloudEvents: List<EventRecord>,
+    val cloudTickets: List<TicketApplication>,
+    val localOnlyEventCount: Int,
+    val localOnlyTicketCount: Int,
+)
 
 data class SettingsUiState(
     val dynamicColorEnabled: Boolean = false,
@@ -42,6 +51,7 @@ data class SettingsUiState(
     val authState: AuthUserState = AuthUserState(isConfigured = false),
     val isBusy: Boolean = false,
     val message: String? = null,
+    val pendingSyncConflict: PendingSyncConflict? = null,
 )
 
 @HiltViewModel
@@ -54,6 +64,8 @@ class SettingsViewModel @Inject constructor(
 ) : ViewModel() {
     private val isBusy = MutableStateFlow(false)
     private val message = MutableStateFlow<String?>(null)
+    private val pendingSyncConflict = MutableStateFlow<PendingSyncConflict?>(null)
+    private var lastSilentSyncAtMs = 0L
 
     private data class AppearancePrefs(
         val dynamicColor: Boolean,
@@ -78,6 +90,14 @@ class SettingsViewModel @Inject constructor(
         val topCities: List<Pair<String, Int>>,
     )
 
+    private data class SyncBundle(
+        val stats: ProfileStats,
+        val auth: AuthUserState,
+        val busy: Boolean,
+        val msg: String?,
+        val conflict: PendingSyncConflict?,
+    )
+
     val uiState: StateFlow<SettingsUiState> = combine(
         combine(
             preferencesStore.dynamicColorEnabled,
@@ -99,7 +119,8 @@ class SettingsViewModel @Inject constructor(
             supabaseService.authState,
             isBusy,
             message,
-        ) { events, auth, busy, msg ->
+            pendingSyncConflict,
+        ) { events, auth, busy, msg, conflict ->
             val today = LocalDate.now().toString()
             val thisYearPrefix = LocalDate.now().year.toString()
             val cityCounts = events
@@ -118,9 +139,9 @@ class SettingsViewModel @Inject constructor(
                     .take(3)
                     .map { it.key to it.value },
             )
-            Triple(stats, auth, busy to msg)
+            SyncBundle(stats, auth, busy, msg, conflict)
         },
-    ) { prefs, profile, (stats, auth, busyMsg) ->
+    ) { prefs, profile, bundle ->
         SettingsUiState(
             dynamicColorEnabled = prefs.dynamicColor,
             advancedMaterialEnabled = prefs.advancedMaterial,
@@ -129,16 +150,17 @@ class SettingsViewModel @Inject constructor(
             profileNickname = profile.nickname,
             profileBio = profile.bio,
             profileAvatarPath = profile.avatarPath,
-            totalEvents = stats.totalEvents,
-            thisYearEvents = stats.thisYearEvents,
-            upcomingEvents = stats.upcomingEvents,
-            uniqueArtists = stats.uniqueArtists,
-            uniqueVenues = stats.uniqueVenues,
-            uniqueCities = stats.uniqueCities,
-            topCities = stats.topCities,
-            authState = auth,
-            isBusy = busyMsg.first,
-            message = busyMsg.second,
+            totalEvents = bundle.stats.totalEvents,
+            thisYearEvents = bundle.stats.thisYearEvents,
+            upcomingEvents = bundle.stats.upcomingEvents,
+            uniqueArtists = bundle.stats.uniqueArtists,
+            uniqueVenues = bundle.stats.uniqueVenues,
+            uniqueCities = bundle.stats.uniqueCities,
+            topCities = bundle.stats.topCities,
+            authState = bundle.auth,
+            isBusy = bundle.busy,
+            message = bundle.msg,
+            pendingSyncConflict = bundle.conflict,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -240,14 +262,91 @@ class SettingsViewModel @Inject constructor(
     fun syncNow() {
         viewModelScope.launch {
             isBusy.value = true
-            val eventsRes = eventRepository.syncFromCloud()
-            val ticketsRes = ticketRepository.syncFromCloud()
-            message.value = if (eventsRes.isSuccess && ticketsRes.isSuccess) {
-                "同步完成：${eventsRes.getOrDefault(0)} 条参战 · ${ticketsRes.getOrDefault(0)} 条票务"
+            message.value = null
+            val eventsRes = eventRepository.fetchCloudEvents()
+            val ticketsRes = ticketRepository.fetchCloudTickets()
+            if (eventsRes.isFailure || ticketsRes.isFailure) {
+                message.value = "同步失败：${eventsRes.exceptionOrNull()?.message ?: ticketsRes.exceptionOrNull()?.message}"
+                isBusy.value = false
+                return@launch
+            }
+            val cloudEvents = eventsRes.getOrDefault(emptyList())
+            val cloudTickets = ticketsRes.getOrDefault(emptyList())
+            val localOnlyEvents = eventRepository.countLocalOnlyRealEvents(cloudEvents.map { it.id }.toSet())
+            val localOnlyTickets = ticketRepository.countLocalOnlyRealTickets(cloudTickets.map { it.id }.toSet())
+
+            if (localOnlyEvents > 0 || localOnlyTickets > 0) {
+                pendingSyncConflict.value = PendingSyncConflict(
+                    cloudEvents = cloudEvents,
+                    cloudTickets = cloudTickets,
+                    localOnlyEventCount = localOnlyEvents,
+                    localOnlyTicketCount = localOnlyTickets,
+                )
             } else {
-                "同步失败：${eventsRes.exceptionOrNull()?.message ?: ticketsRes.exceptionOrNull()?.message}"
+                val eCount = eventRepository.applyCloudOverwrite(cloudEvents)
+                val tCount = ticketRepository.applyCloudOverwrite(cloudTickets)
+                message.value = "已以云端为准同步：$eCount 条参战 · $tCount 条票务"
             }
             isBusy.value = false
+        }
+    }
+
+    fun resolveSyncConflict(overwriteLocal: Boolean) {
+        val conflict = pendingSyncConflict.value ?: return
+        pendingSyncConflict.value = null
+        viewModelScope.launch {
+            isBusy.value = true
+            val eCount = if (overwriteLocal) {
+                eventRepository.applyCloudOverwrite(conflict.cloudEvents)
+            } else {
+                eventRepository.applyCloudMergeUpload(conflict.cloudEvents)
+            }
+            val tCount = if (overwriteLocal) {
+                ticketRepository.applyCloudOverwrite(conflict.cloudTickets)
+            } else {
+                ticketRepository.applyCloudMergeUpload(conflict.cloudTickets)
+            }
+            message.value = if (overwriteLocal) {
+                "已以云端为准覆盖本地：$eCount 条参战 · $tCount 条票务"
+            } else {
+                "已合并上传并同步：$eCount 条参战 · $tCount 条票务"
+            }
+            isBusy.value = false
+        }
+    }
+
+    fun dismissSyncConflict() {
+        pendingSyncConflict.value = null
+    }
+
+    /**
+     * Lightweight background refresh triggered on app resume or while active in foreground.
+     * Applies cloud deletions/additions immediately when there are no conflicting local-only records.
+     */
+    fun silentCloudRefresh(force: Boolean = false) {
+        if (!supabaseService.isConfigured || supabaseService.currentUserId() == null) return
+        if (isBusy.value || pendingSyncConflict.value != null) return
+        val now = System.currentTimeMillis()
+        if (!force && now - lastSilentSyncAtMs < 6_000L) return
+        lastSilentSyncAtMs = now
+
+        viewModelScope.launch {
+            val eventsRes = eventRepository.fetchCloudEvents()
+            if (eventsRes.isSuccess) {
+                val cloudEvents = eventsRes.getOrDefault(emptyList())
+                val localOnly = eventRepository.countLocalOnlyRealEvents(cloudEvents.map { it.id }.toSet())
+                if (localOnly == 0) {
+                    eventRepository.applyCloudOverwrite(cloudEvents)
+                }
+            }
+            val ticketsRes = ticketRepository.fetchCloudTickets()
+            if (ticketsRes.isSuccess) {
+                val cloudTickets = ticketsRes.getOrDefault(emptyList())
+                val localOnly = ticketRepository.countLocalOnlyRealTickets(cloudTickets.map { it.id }.toSet())
+                if (localOnly == 0) {
+                    ticketRepository.applyCloudOverwrite(cloudTickets)
+                }
+            }
         }
     }
 

@@ -26,14 +26,19 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
@@ -45,8 +50,10 @@ import androidx.compose.material.icons.outlined.ConfirmationNumber
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -56,6 +63,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -95,6 +103,7 @@ import com.chikachi.stagelog.core.designsystem.StageLogTheme
 import com.chikachi.stagelog.core.designsystem.StageLogThemeMode
 import com.chikachi.stagelog.core.model.SampleEvents
 import com.chikachi.stagelog.core.network.ClipboardEventCandidate
+import com.chikachi.stagelog.core.network.ImportedEventDraft
 import com.chikachi.stagelog.core.network.JapanEventUrlParser
 import com.chikachi.stagelog.core.network.SupabaseService
 import com.chikachi.stagelog.feature.calendar.CalendarScreen
@@ -168,7 +177,14 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+private data class PendingMultiDayImport(
+    val draft: ImportedEventDraft,
+    val venueId: String,
+    val lat: Double?,
+    val lon: Double?,
+)
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun StageLogRoot(
     initialSharedUrl: String? = null,
@@ -191,11 +207,47 @@ private fun StageLogRoot(
     var posterFeedback by remember { mutableStateOf<String?>(null) }
     var clipboardCandidate by remember { mutableStateOf<ClipboardEventCandidate?>(null) }
     var isClipboardImporting by remember { mutableStateOf(false) }
+    var isAppResumed by remember { mutableStateOf(true) }
+    var pendingMultiDayImport by remember { mutableStateOf<PendingMultiDayImport?>(null) }
     var lastDismissedClipboardSig by rememberSaveable { mutableStateOf("") }
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val coroutineScope = rememberCoroutineScope()
+
+    fun openEditorWithDraft(
+        draft: ImportedEventDraft,
+        venueId: String,
+        lat: Double?,
+        lon: Double?,
+        chosenDate: String = draft.date,
+    ) {
+        editorViewModel.startNew()
+        editorViewModel.updateField {
+            it.copy(
+                title = draft.title,
+                artist = draft.artist,
+                date = chosenDate.ifBlank { it.date },
+                doorsOpenTime = draft.doorsOpenTime,
+                startTime = draft.startTime.ifBlank { it.startTime },
+                venueId = venueId,
+                venueName = draft.venueName,
+                city = draft.city,
+                latitude = lat,
+                longitude = lon,
+                notes = draft.notes,
+            )
+        }
+        isEditingEvent = true
+    }
+
+    fun handleImportedDraft(draft: ImportedEventDraft, venueId: String, lat: Double?, lon: Double?) {
+        if (draft.candidateDates.size > 1) {
+            pendingMultiDayImport = PendingMultiDayImport(draft, venueId, lat, lon)
+        } else {
+            openEditorWithDraft(draft, venueId, lat, lon)
+        }
+    }
 
     val showSnackbar: (String) -> Unit = remember(snackbarHostState, coroutineScope) {
         { msg ->
@@ -207,45 +259,47 @@ private fun StageLogRoot(
 
     DisposableEffect(lifecycleOwner, lastDismissedClipboardSig) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                coroutineScope.launch {
-                    delay(180L)
-                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                    val clipText = clipboard?.primaryClip?.takeIf { it.itemCount > 0 }
-                        ?.getItemAt(0)?.coerceToText(context)?.toString()
-                        .orEmpty()
-                    val candidate = JapanEventUrlParser.detectClipboardCandidate(clipText)
-                    if (candidate != null && candidate.signature != lastDismissedClipboardSig) {
-                        clipboardCandidate = candidate
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> {
+                    isAppResumed = true
+                    settingsViewModel.silentCloudRefresh(force = true)
+                    coroutineScope.launch {
+                        delay(180L)
+                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                        val clipText = clipboard?.primaryClip?.takeIf { it.itemCount > 0 }
+                            ?.getItemAt(0)?.coerceToText(context)?.toString()
+                            .orEmpty()
+                        val candidate = JapanEventUrlParser.detectClipboardCandidate(clipText)
+                        if (candidate != null && candidate.signature != lastDismissedClipboardSig) {
+                            clipboardCandidate = candidate
+                        }
                     }
                 }
+                Lifecycle.Event.ON_PAUSE -> {
+                    isAppResumed = false
+                }
+                else -> Unit
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
+    // Active-foreground sync loop (stops automatically in background; reflects PC deletions within seconds)
+    LaunchedEffect(settingsState.authState.isSignedIn, isAppResumed) {
+        if (!settingsState.authState.isSignedIn || !isAppResumed) return@LaunchedEffect
+        settingsViewModel.silentCloudRefresh(force = true)
+        while (true) {
+            delay(15_000L)
+            settingsViewModel.silentCloudRefresh(force = false)
+        }
+    }
+
     LaunchedEffect(initialSharedUrl) {
         if (!initialSharedUrl.isNullOrBlank()) {
             currentTab = MainTab.CALENDAR
             calendarViewModel.importFromUrl(initialSharedUrl) { draft, venueId, lat, lon ->
-                editorViewModel.startNew()
-                editorViewModel.updateField {
-                    it.copy(
-                        title = draft.title,
-                        artist = draft.artist,
-                        date = draft.date.ifBlank { it.date },
-                        doorsOpenTime = draft.doorsOpenTime,
-                        startTime = draft.startTime.ifBlank { it.startTime },
-                        venueId = venueId,
-                        venueName = draft.venueName,
-                        city = draft.city,
-                        latitude = lat,
-                        longitude = lon,
-                        notes = draft.notes,
-                    )
-                }
-                isEditingEvent = true
+                handleImportedDraft(draft, venueId, lat, lon)
             }
         }
     }
@@ -263,6 +317,87 @@ private fun StageLogRoot(
         dynamicColor = settingsState.dynamicColorEnabled,
     ) {
         val colors = LocalStageLogColors.current
+        pendingMultiDayImport?.let { pending ->
+            AlertDialog(
+                onDismissRequest = { pendingMultiDayImport = null },
+                containerColor = colors.surface,
+                title = {
+                    Text(
+                        text = "检测到多日公演（${pending.draft.candidateDates.size} 天）",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = colors.ink,
+                    )
+                },
+                text = {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 320.dp)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text(
+                            text = pending.draft.title,
+                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                            color = colors.ink,
+                        )
+                        if (pending.draft.artist.isNotBlank()) {
+                            Text(
+                                text = "出演：${pending.draft.artist}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.muted,
+                            )
+                        }
+                        Text(
+                            text = "请选择你要预记录的场次日期：",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.accent,
+                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            pending.draft.candidateDates.forEach { day ->
+                                FilterChip(
+                                    selected = day == pending.draft.date,
+                                    onClick = {
+                                        pendingMultiDayImport = null
+                                        openEditorWithDraft(
+                                            draft = pending.draft,
+                                            venueId = pending.venueId,
+                                            lat = pending.lat,
+                                            lon = pending.lon,
+                                            chosenDate = day,
+                                        )
+                                    },
+                                    label = { Text(day) },
+                                )
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            pendingMultiDayImport = null
+                            openEditorWithDraft(
+                                draft = pending.draft,
+                                venueId = pending.venueId,
+                                lat = pending.lat,
+                                lon = pending.lon,
+                            )
+                        },
+                    ) {
+                        Text("使用默认日期", color = colors.accent)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { pendingMultiDayImport = null }) {
+                        Text("取消", color = colors.muted)
+                    }
+                },
+            )
+        }
         val rootRoute = when {
             isEditingEvent -> RootRoute.EDIT_EVENT
             isEditingTicket -> RootRoute.EDIT_TICKET
@@ -394,6 +529,8 @@ private fun StageLogRoot(
                         onSignInWithGoogle = settingsViewModel::signInWithGoogle,
                         onSignIn = settingsViewModel::signIn,
                         onSyncNow = settingsViewModel::syncNow,
+                        onResolveSyncConflict = settingsViewModel::resolveSyncConflict,
+                        onDismissSyncConflict = settingsViewModel::dismissSyncConflict,
                         onSignOut = settingsViewModel::signOut,
                         modifier = Modifier.padding(innerPadding),
                     )
@@ -520,23 +657,7 @@ private fun StageLogRoot(
                                         onImportUrl = { rawUrl, onDone ->
                                             calendarViewModel.importFromUrl(rawUrl) { draft, venueId, lat, lon ->
                                                 onDone()
-                                                editorViewModel.startNew()
-                                                editorViewModel.updateField {
-                                                    it.copy(
-                                                        title = draft.title,
-                                                        artist = draft.artist,
-                                                        date = draft.date.ifBlank { it.date },
-                                                        doorsOpenTime = draft.doorsOpenTime,
-                                                        startTime = draft.startTime.ifBlank { it.startTime },
-                                                        venueId = venueId,
-                                                        venueName = draft.venueName,
-                                                        city = draft.city,
-                                                        latitude = lat,
-                                                        longitude = lon,
-                                                        notes = draft.notes,
-                                                    )
-                                                }
-                                                isEditingEvent = true
+                                                handleImportedDraft(draft, venueId, lat, lon)
                                             }
                                         },
                                         onClearImportError = calendarViewModel::clearImportError,
@@ -698,23 +819,7 @@ private fun StageLogRoot(
                                             calendarViewModel.importFromUrl(activeCandidate.rawInput) { draft, venueId, lat, lon ->
                                                 isClipboardImporting = false
                                                 clipboardCandidate = null
-                                                editorViewModel.startNew()
-                                                editorViewModel.updateField {
-                                                    it.copy(
-                                                        title = draft.title,
-                                                        artist = draft.artist,
-                                                        date = draft.date.ifBlank { it.date },
-                                                        doorsOpenTime = draft.doorsOpenTime,
-                                                        startTime = draft.startTime.ifBlank { it.startTime },
-                                                        venueId = venueId,
-                                                        venueName = draft.venueName,
-                                                        city = draft.city,
-                                                        latitude = lat,
-                                                        longitude = lon,
-                                                        notes = draft.notes,
-                                                    )
-                                                }
-                                                isEditingEvent = true
+                                                handleImportedDraft(draft, venueId, lat, lon)
                                             }
                                         },
                                         shape = RoundedCornerShape(999.dp),
@@ -915,6 +1020,87 @@ private fun StageLogTopChrome(
 fun StageLogAppShellPreview() {
     StageLogTheme(mode = StageLogThemeMode.CLASSIC) {
         val colors = LocalStageLogColors.current
+        pendingMultiDayImport?.let { pending ->
+            AlertDialog(
+                onDismissRequest = { pendingMultiDayImport = null },
+                containerColor = colors.surface,
+                title = {
+                    Text(
+                        text = "检测到多日公演（${pending.draft.candidateDates.size} 天）",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = colors.ink,
+                    )
+                },
+                text = {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 320.dp)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text(
+                            text = pending.draft.title,
+                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                            color = colors.ink,
+                        )
+                        if (pending.draft.artist.isNotBlank()) {
+                            Text(
+                                text = "出演：${pending.draft.artist}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.muted,
+                            )
+                        }
+                        Text(
+                            text = "请选择你要预记录的场次日期：",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.accent,
+                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            pending.draft.candidateDates.forEach { day ->
+                                FilterChip(
+                                    selected = day == pending.draft.date,
+                                    onClick = {
+                                        pendingMultiDayImport = null
+                                        openEditorWithDraft(
+                                            draft = pending.draft,
+                                            venueId = pending.venueId,
+                                            lat = pending.lat,
+                                            lon = pending.lon,
+                                            chosenDate = day,
+                                        )
+                                    },
+                                    label = { Text(day) },
+                                )
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            pendingMultiDayImport = null
+                            openEditorWithDraft(
+                                draft = pending.draft,
+                                venueId = pending.venueId,
+                                lat = pending.lat,
+                                lon = pending.lon,
+                            )
+                        },
+                    ) {
+                        Text("使用默认日期", color = colors.accent)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { pendingMultiDayImport = null }) {
+                        Text("取消", color = colors.muted)
+                    }
+                },
+            )
+        }
         val hazeState = remember { HazeState() }
         val navItems = MainTab.entries.map { FloatingNavItem(it, it.label, it.icon) }
         Scaffold(
@@ -980,6 +1166,87 @@ fun StageLogAppShellPreview() {
 fun StageLogAppShellNightPreview() {
     StageLogTheme(mode = StageLogThemeMode.NIGHT) {
         val colors = LocalStageLogColors.current
+        pendingMultiDayImport?.let { pending ->
+            AlertDialog(
+                onDismissRequest = { pendingMultiDayImport = null },
+                containerColor = colors.surface,
+                title = {
+                    Text(
+                        text = "检测到多日公演（${pending.draft.candidateDates.size} 天）",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = colors.ink,
+                    )
+                },
+                text = {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 320.dp)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text(
+                            text = pending.draft.title,
+                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                            color = colors.ink,
+                        )
+                        if (pending.draft.artist.isNotBlank()) {
+                            Text(
+                                text = "出演：${pending.draft.artist}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.muted,
+                            )
+                        }
+                        Text(
+                            text = "请选择你要预记录的场次日期：",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.accent,
+                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            pending.draft.candidateDates.forEach { day ->
+                                FilterChip(
+                                    selected = day == pending.draft.date,
+                                    onClick = {
+                                        pendingMultiDayImport = null
+                                        openEditorWithDraft(
+                                            draft = pending.draft,
+                                            venueId = pending.venueId,
+                                            lat = pending.lat,
+                                            lon = pending.lon,
+                                            chosenDate = day,
+                                        )
+                                    },
+                                    label = { Text(day) },
+                                )
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            pendingMultiDayImport = null
+                            openEditorWithDraft(
+                                draft = pending.draft,
+                                venueId = pending.venueId,
+                                lat = pending.lat,
+                                lon = pending.lon,
+                            )
+                        },
+                    ) {
+                        Text("使用默认日期", color = colors.accent)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { pendingMultiDayImport = null }) {
+                        Text("取消", color = colors.muted)
+                    }
+                },
+            )
+        }
         val hazeState = remember { HazeState() }
         val navItems = MainTab.entries.map { FloatingNavItem(it, it.label, it.icon) }
         Scaffold(

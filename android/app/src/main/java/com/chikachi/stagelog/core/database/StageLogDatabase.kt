@@ -93,6 +93,9 @@ interface EventDao {
     @Query("SELECT * FROM events WHERE id = :id LIMIT 1")
     suspend fun getById(id: String): EventEntity?
 
+    @Query("SELECT * FROM events")
+    suspend fun getAllSnapshot(): List<EventEntity>
+
     @Upsert
     suspend fun upsert(event: EventEntity)
 
@@ -101,6 +104,9 @@ interface EventDao {
 
     @Query("DELETE FROM events WHERE id = :id")
     suspend fun deleteById(id: String)
+
+    @Query("DELETE FROM events")
+    suspend fun deleteAll()
 
     @Query("SELECT COUNT(*) FROM events")
     suspend fun count(): Int
@@ -228,6 +234,9 @@ interface TicketApplicationDao {
 
     @Query("DELETE FROM ticket_applications WHERE id = :id")
     suspend fun deleteById(id: String)
+
+    @Query("DELETE FROM ticket_applications")
+    suspend fun deleteAll()
 }
 
 @Database(

@@ -67,11 +67,35 @@ class EventRepository @Inject constructor(
         eventDao.upsertAll(stamped.map { it.toEntity(json) })
     }
 
-    suspend fun syncFromCloud(): Result<Int> = supabaseService.fetchCloudEvents().map { cloudEvents ->
+    suspend fun fetchCloudEvents(): Result<List<EventRecord>> = supabaseService.fetchCloudEvents()
+
+    suspend fun countLocalOnlyRealEvents(cloudIds: Set<String>): Int {
+        val local = eventDao.getAllSnapshot()
+        return local.count { !it.id.startsWith("sample-") && it.id !in cloudIds }
+    }
+
+    suspend fun applyCloudOverwrite(cloudEvents: List<EventRecord>): Int {
+        eventDao.deleteAll()
         if (cloudEvents.isNotEmpty()) {
             eventDao.upsertAll(cloudEvents.map { it.toEntity(json) })
         }
-        cloudEvents.size
+        return cloudEvents.size
+    }
+
+    suspend fun applyCloudMergeUpload(cloudEvents: List<EventRecord>): Int {
+        val cloudIds = cloudEvents.map { it.id }.toSet()
+        val local = eventDao.getAllSnapshot().map { it.toDomain(json) }
+        local.filter { it.id.startsWith("sample-") }.forEach { eventDao.deleteById(it.id) }
+        val localOnlyReal = local.filter { !it.id.startsWith("sample-") && it.id !in cloudIds }
+        localOnlyReal.forEach { supabaseService.upsertCloudEvent(it) }
+        if (cloudEvents.isNotEmpty()) {
+            eventDao.upsertAll(cloudEvents.map { it.toEntity(json) })
+        }
+        return cloudEvents.size + localOnlyReal.size
+    }
+
+    suspend fun syncFromCloud(): Result<Int> = supabaseService.fetchCloudEvents().map { cloudEvents ->
+        applyCloudOverwrite(cloudEvents)
     }
 
     suspend fun fetchAndAttachWeather(event: EventRecord): Result<EventRecord> {

@@ -17,7 +17,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -57,6 +59,8 @@ fun SettingsScreen(
     onSignInWithGoogle: () -> Unit = {},
     onSignIn: (String, String) -> Unit,
     onSyncNow: () -> Unit,
+    onResolveSyncConflict: (Boolean) -> Unit = {},
+    onDismissSyncConflict: () -> Unit = {},
     onSignOut: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -64,6 +68,56 @@ fun SettingsScreen(
     var email by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
     var showEmailSignIn by rememberSaveable { mutableStateOf(false) }
+
+    state.pendingSyncConflict?.let { conflict ->
+        AlertDialog(
+            onDismissRequest = onDismissSyncConflict,
+            containerColor = colors.surface,
+            title = {
+                Text(
+                    text = "发现本地独有记录",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = colors.ink,
+                )
+            },
+            text = {
+                Text(
+                    text = "检测到本地有 ${conflict.localOnlyEventCount} 条演出、${conflict.localOnlyTicketCount} 条票务尚未在云端（云端共 ${conflict.cloudEvents.size} 条演出）。请选择同步方式：",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.muted,
+                )
+            },
+            confirmButton = {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Button(
+                        onClick = { onResolveSyncConflict(true) },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = colors.accent,
+                            contentColor = colors.accentInk,
+                        ),
+                    ) {
+                        Text("以云端为准（清空本地多余数据）")
+                    }
+                    OutlinedButton(
+                        onClick = { onResolveSyncConflict(false) },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("保留本地并上传合并")
+                    }
+                    TextButton(
+                        onClick = onDismissSyncConflict,
+                        modifier = Modifier.align(Alignment.End),
+                    ) {
+                        Text("取消", color = colors.muted)
+                    }
+                }
+            },
+        )
+    }
 
     Column(
         modifier = modifier

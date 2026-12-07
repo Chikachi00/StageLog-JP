@@ -12,6 +12,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import java.time.LocalDate
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -21,6 +22,7 @@ data class ImportedEventDraft(
     val title: String,
     val artist: String,
     val date: String,
+    val candidateDates: List<String> = emptyList(),
     val doorsOpenTime: String,
     val startTime: String,
     val venueName: String,
@@ -58,6 +60,7 @@ class JapanEventUrlParser @Inject constructor(
         val sourceSite = detectSourceSite(url)
         val ldEvent = extractJsonLdEvent(html)
         val ogTitle = extractMeta(html, "og:title") ?: extractHtmlTitle(html) ?: ""
+        val visibleText = stripHtmlToVisibleText(html)
 
         var title = ldEvent?.title?.takeIf { it.isNotBlank() } ?: cleanSiteSuffix(ogTitle)
         var artist = ldEvent?.artist.orEmpty()
@@ -67,25 +70,35 @@ class JapanEventUrlParser @Inject constructor(
         var venueName = ldEvent?.venueName.orEmpty()
         var city = ldEvent?.city.orEmpty()
 
-        // Eventernote & Japanese event page fallback heuristics
-        if (date.isBlank()) {
-            val jpDate = Regex("""(20\d{2})[/年.-](\d{1,2})[/月.-](\d{1,2})""").find(html)
-            if (jpDate != null) {
-                val y = jpDate.groupValues[1]
-                val m = jpDate.groupValues[2].padStart(2, '0')
-                val d = jpDate.groupValues[3].padStart(2, '0')
-                date = "$y-$m-$d"
-            }
+        // Smart context-scored performance dates + multi-day expansion
+        val extractedDates = extractPerformanceDates(visibleText)
+        val allDates = buildList {
+            if (date.isNotBlank()) add(date)
+            addAll(extractedDates)
+        }.distinct().sorted()
+        if (date.isBlank() && allDates.isNotEmpty()) {
+            val today = LocalDate.now().toString()
+            date = allDates.firstOrNull { it >= today } ?: allDates.first()
         }
+
+        // Multi-cast stage play / ensemble artist extraction
+        if (artist.isBlank()) {
+            artist = extractCastNames(visibleText)
+        }
+
         if (doorsOpen.isBlank()) {
-            doorsOpen = Regex("""(?:開場|OPEN|Open)\s*[:：]?\s*(\d{1,2}:\d{2})""").find(html)?.groupValues?.get(1).orEmpty()
+            doorsOpen = Regex("""(?:開場|OPEN|Open)\s*[:：]?\s*(\d{1,2}:\d{2})""").find(visibleText)?.groupValues?.get(1)?.let(::padHour).orEmpty()
         }
         if (startTime.isBlank()) {
-            startTime = Regex("""(?:開演|START|Start)\s*[:：]?\s*(\d{1,2}:\d{2})""").find(html)?.groupValues?.get(1).orEmpty()
+            startTime = Regex("""(?:開演|START|Start)\s*[:：]?\s*(\d{1,2}:\d{2})""").find(visibleText)?.groupValues?.get(1)?.let(::padHour).orEmpty()
         }
         if (venueName.isBlank()) {
-            venueName = Regex("""(?:会場|場所|Place|Venue)\s*</[^>]+>\s*<[^>]+>\s*([^<]{2,60})""")
+            venueName = Regex("""(?:会場|劇場|場所|Place|Venue)\s*</[^>]+>\s*<[^>]+>\s*([^<]{2,60})""", RegexOption.IGNORE_CASE)
                 .find(html)?.groupValues?.get(1)?.trim().orEmpty()
+                .ifBlank {
+                    Regex("""(?:会場|劇場|場所|開催場所|Venue)\s*[:：]\s*([^\n\r。|｜]{2,55})""", RegexOption.IGNORE_CASE)
+                        .find(visibleText)?.groupValues?.get(1)?.trim().orEmpty()
+                }
         }
         if (title.isBlank()) {
             title = "Imported Live Event"
@@ -97,6 +110,7 @@ class JapanEventUrlParser @Inject constructor(
             title = decodeHtmlEntities(title).trim(),
             artist = decodeHtmlEntities(artist).trim(),
             date = date,
+            candidateDates = allDates,
             doorsOpenTime = doorsOpen,
             startTime = startTime,
             venueName = decodeHtmlEntities(venueName).trim(),
@@ -144,12 +158,16 @@ class JapanEventUrlParser @Inject constructor(
                 ?.let { addr -> (addr as? JsonObject)?.get("addressLocality")?.jsonPrimitive?.contentOrNull }
                 .orEmpty()
 
-            val performer = eventObj["performer"]
+            val performer = eventObj["performer"] ?: eventObj["actor"]
             val artist = when (performer) {
                 is JsonObject -> performer["name"]?.jsonPrimitive?.contentOrNull.orEmpty()
-                is JsonArray -> performer.mapNotNull {
-                    (it as? JsonObject)?.get("name")?.jsonPrimitive?.contentOrNull
-                }.take(3).joinToString(" / ")
+                is JsonArray -> {
+                    val names = performer.mapNotNull {
+                        (it as? JsonObject)?.get("name")?.jsonPrimitive?.contentOrNull?.trim()
+                            ?: (it as? JsonPrimitive)?.contentOrNull?.trim()
+                    }.filter { it.isNotBlank() }.distinct()
+                    formatCastSummary(names)
+                }
                 is JsonPrimitive -> performer.contentOrNull.orEmpty()
                 else -> ""
             }
@@ -211,24 +229,17 @@ class JapanEventUrlParser @Inject constructor(
         val normalized = rawText.replace("\r", "")
         val lines = normalized.lines().map { it.trim() }.filter { it.isNotBlank() }
 
-        val jpDate = Regex("""(20\d{2})[/年.-]\s*(\d{1,2})[/月.-]\s*(\d{1,2})""").find(normalized)
-        val date = if (jpDate != null) {
-            val y = jpDate.groupValues[1]
-            val m = jpDate.groupValues[2].padStart(2, '0')
-            val d = jpDate.groupValues[3].padStart(2, '0')
-            "$y-$m-$d"
-        } else {
-            ""
-        }
+        val candidateDates = extractPerformanceDates(normalized)
+        val today = LocalDate.now().toString()
+        val date = candidateDates.firstOrNull { it >= today } ?: candidateDates.firstOrNull().orEmpty()
 
         val doorsOpen = Regex("""(?:開場|OPEN|Open)\s*[:：]?\s*(\d{1,2}:\d{2})""")
             .find(normalized)?.groupValues?.get(1)?.let(::padHour).orEmpty()
         val startTime = Regex("""(?:開演|START|Start)\s*[:：]?\s*(\d{1,2}:\d{2})""")
             .find(normalized)?.groupValues?.get(1)?.let(::padHour).orEmpty()
-        val venueName = Regex("""(?:会場|場所|開催場所|Venue|Place)\s*[:：]\s*([^\n\r。|｜]{2,60})""", RegexOption.IGNORE_CASE)
+        val venueName = Regex("""(?:会場|劇場|場所|開催場所|Venue|Place)\s*[:：]\s*([^\n\r。|｜]{2,60})""", RegexOption.IGNORE_CASE)
             .find(normalized)?.groupValues?.get(1)?.trim().orEmpty()
-        val artist = Regex("""(?:出演(?:者)?|アーティスト|Artist)\s*[:：]\s*([^\n\r。]{2,60})""", RegexOption.IGNORE_CASE)
-            .find(normalized)?.groupValues?.get(1)?.trim().orEmpty()
+        val artist = extractCastNames(normalized)
 
         val firstTitle = lines.firstOrNull { !it.startsWith("http", ignoreCase = true) && it.length >= 3 }.orEmpty()
         if (firstTitle.isBlank() && date.isBlank() && venueName.isBlank()) {
@@ -241,12 +252,171 @@ class JapanEventUrlParser @Inject constructor(
             title = cleanSiteSuffix(firstTitle).ifBlank { "Imported Live Event" },
             artist = artist,
             date = date,
+            candidateDates = candidateDates,
             doorsOpenTime = doorsOpen,
             startTime = startTime,
             venueName = venueName,
             city = "",
             notes = "",
         )
+    }
+
+    private fun stripHtmlToVisibleText(html: String): String {
+        val cleaned = html
+            .replace(Regex("""<(script|style|noscript|svg|nav|footer)[^>]*>[\s\S]*?</\1>""", RegexOption.IGNORE_CASE), "\n")
+            .replace(Regex("""<(br|p|div|li|tr|dd|dt|h[1-6]|section|article)[^>]*>""", RegexOption.IGNORE_CASE), "\n")
+            .replace(Regex("""<[^>]+>"""), " ")
+        return decodeHtmlEntities(cleaned)
+            .lines()
+            .map { it.replace(Regex("""[ \t]+"""), " ").trim() }
+            .filter { it.isNotBlank() }
+            .joinToString("\n")
+    }
+
+    private fun extractPerformanceDates(text: String): List<String> {
+        val scored = mutableMapOf<String, Int>()
+        val positiveCtx = Regex("""公演日程|開催日|公演期間|日程|スケジュール|Schedule|Day\s*\d|開場|開演|OPEN|START|劇場|会場""", RegexOption.IGNORE_CASE)
+        val negativeCtx = Regex("""更新|発表|公開|受付|抽選|先行|発売|締切|Copyright|©|NEWS|お知らせ|記事|投稿""", RegexOption.IGNORE_CASE)
+        val weekdayCtx = Regex("""[（(]\s*[月火水木金土日祝]\s*[）)]""")
+
+        fun addDate(dateStr: String, score: Int) {
+            val existing = scored[dateStr]
+            if (existing == null || score > existing) {
+                scored[dateStr] = score
+            }
+        }
+
+        // 1. Multi-day ranges: e.g. 2026年5月1日(金)〜5月10日(日) or 2026/6/20(土)～21(日)
+        val rangeRegex = Regex(
+            """(20\d{2})\s*[/年.-]\s*(\d{1,2})\s*[/月.-]\s*(\d{1,2})\s*日?(?:\s*[（(][月火水木金土日祝][）)])?\s*[〜～\-–—・]\s*(?:(20\d{2})\s*[/年.-]\s*)?(?:(\d{1,2})\s*[/月.-]\s*)?(\d{1,2})\s*日?""",
+        )
+        for (m in rangeRegex.findAll(text)) {
+            val ctxStart = (m.range.first - 50).coerceAtLeast(0)
+            val ctxEnd = (m.range.last + 50).coerceAtMost(text.length)
+            val ctx = text.substring(ctxStart, ctxEnd)
+            var score = 4
+            if (positiveCtx.containsMatchIn(ctx)) score += 5
+            if (negativeCtx.containsMatchIn(ctx)) score -= 10
+            if (score < 0) continue
+
+            val y1 = m.groupValues[1].toIntOrNull() ?: continue
+            val m1 = m.groupValues[2].toIntOrNull() ?: continue
+            val d1 = m.groupValues[3].toIntOrNull() ?: continue
+            val y2 = m.groupValues[4].toIntOrNull() ?: y1
+            val m2 = m.groupValues[5].toIntOrNull() ?: m1
+            val d2 = m.groupValues[6].toIntOrNull() ?: continue
+
+            val startDate = runCatching { LocalDate.of(y1, m1, d1) }.getOrNull() ?: continue
+            val endDate = runCatching { LocalDate.of(y2, m2, d2) }.getOrNull() ?: continue
+            if (!endDate.isBefore(startDate)) {
+                var cur = startDate
+                var guard = 0
+                while (!cur.isAfter(endDate) && guard < 14) {
+                    addDate(cur.toString(), score)
+                    cur = cur.plusDays(1)
+                    guard++
+                }
+            }
+        }
+
+        // 2. Single dates with context scoring
+        val singleRegex = Regex("""(20\d{2})\s*[/年.-]\s*(\d{1,2})\s*[/月.-]\s*(\d{1,2})\s*日?""")
+        for (m in singleRegex.findAll(text)) {
+            val y = m.groupValues[1].toIntOrNull() ?: continue
+            val mo = m.groupValues[2].toIntOrNull() ?: continue
+            val d = m.groupValues[3].toIntOrNull() ?: continue
+            val parsed = runCatching { LocalDate.of(y, mo, d) }.getOrNull() ?: continue
+
+            val ctxStart = (m.range.first - 55).coerceAtLeast(0)
+            val ctxEnd = (m.range.last + 55).coerceAtMost(text.length)
+            val ctx = text.substring(ctxStart, ctxEnd)
+            var score = 0
+            if (positiveCtx.containsMatchIn(ctx)) score += 5
+            if (weekdayCtx.containsMatchIn(text.substring(m.range.first, (m.range.last + 10).coerceAtMost(text.length)))) score += 3
+            if (negativeCtx.containsMatchIn(ctx)) score -= 10
+            addDate(parsed.toString(), score)
+        }
+
+        val positive = scored.filterValues { it > 0 }.keys.sorted()
+        return if (positive.isNotEmpty()) {
+            positive.take(20)
+        } else {
+            scored.filterValues { it >= 0 }.keys.sorted().take(12)
+        }
+    }
+
+    private fun extractCastNames(text: String): String {
+        val lines = text.lines().map { it.trim() }.filter { it.isNotBlank() }
+        val headingRegex = Regex("""^(?:キャスト|CAST|出演者|出演|登壇|Starring|ARTIST|アーティスト)\s*[:：]?\s*(.*)$""", RegexOption.IGNORE_CASE)
+        val stopRegex = Regex("""^(?:スタッフ|STAFF|チケット|TICKET|料金|会場|劇場|公演日程|日程|スケジュール|あらすじ|STORY|お問い合わせ|主催|企画|制作|NEWS)""", RegexOption.IGNORE_CASE)
+
+        val collected = linkedSetOf<String>()
+        var capturing = false
+        var capturedLines = 0
+
+        for (line in lines) {
+            val head = headingRegex.find(line)
+            if (head != null) {
+                capturing = true
+                capturedLines = 0
+                val inlineRest = head.groupValues[1].trim()
+                if (inlineRest.isNotBlank()) {
+                    splitCastLine(inlineRest).forEach { collected.add(it) }
+                }
+                continue
+            }
+            if (capturing) {
+                if (stopRegex.containsMatchIn(line) || capturedLines >= 14 || collected.size >= 12) {
+                    capturing = false
+                    if (collected.isNotEmpty()) break
+                    continue
+                }
+                splitCastLine(line).forEach { collected.add(it) }
+                capturedLines++
+            }
+        }
+
+        if (collected.isEmpty()) {
+            val inlineFallback = Regex("""(?:出演(?:者)?|キャスト|CAST|アーティスト|Artist)\s*[:：]\s*([^\n\r。]{2,80})""", RegexOption.IGNORE_CASE)
+                .find(text)?.groupValues?.get(1)?.trim().orEmpty()
+            if (inlineFallback.isNotBlank()) {
+                splitCastLine(inlineFallback).forEach { collected.add(it) }
+            }
+        }
+
+        return formatCastSummary(collected.toList())
+    }
+
+    private fun splitCastLine(rawLine: String): List<String> {
+        val clean = rawLine
+            .replace(Regex("""^[・•●◆■▶▷\-*]\s*"""), "")
+            .replace(Regex("""（[^）]{1,20}）|\([^)]{1,20}\)"""), "")
+            .trim()
+        if (clean.length < 2 || clean.startsWith("http", ignoreCase = true)) return emptyList()
+        if (Regex("""^\d{4}[/年.-]|^開場|^開演|^¥|^￥""").containsMatchIn(clean)) return emptyList()
+
+        // Handle "角色名：演员名" or "角色名 / 演员名"
+        val roleSplit = clean.split(Regex("""[:：]"""), limit = 2)
+        val target = if (roleSplit.size == 2 && roleSplit[1].trim().length in 2..40) {
+            roleSplit[1].trim()
+        } else {
+            clean
+        }
+
+        return target
+            .split(Regex("""[、,/／・|｜]|\s{2,}"""))
+            .map { it.trim().removeSuffix("ほか").removeSuffix("他").trim() }
+            .filter { it.length in 2..28 && !it.all(Char::isDigit) }
+    }
+
+    private fun formatCastSummary(names: List<String>): String {
+        val distinct = names.map { it.trim() }.filter { it.isNotBlank() }.distinct()
+        if (distinct.isEmpty()) return ""
+        return if (distinct.size <= 4) {
+            distinct.joinToString(" / ")
+        } else {
+            "${distinct.take(4).joinToString(" / ")} 等 ${distinct.size} 人"
+        }
     }
 
     private fun padHour(hhmm: String): String {

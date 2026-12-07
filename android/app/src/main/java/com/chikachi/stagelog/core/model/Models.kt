@@ -1,5 +1,6 @@
 package com.chikachi.stagelog.core.model
 
+import com.chikachi.stagelog.core.network.VenueQueryNormalizer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -102,13 +103,15 @@ data class BuiltInVenue(
     fun matches(query: String): Boolean {
         val q = query.trim().lowercase()
         if (q.isEmpty()) return true
-        return name.lowercase().contains(q) ||
-            (nameJa?.lowercase()?.contains(q) == true) ||
-            (nameZh?.lowercase()?.contains(q) == true) ||
-            city.lowercase().contains(q) ||
-            (prefecture?.lowercase()?.contains(q) == true) ||
-            (region?.lowercase()?.contains(q) == true) ||
-            aliases.any { it.lowercase().contains(q) }
+        val jaQ = VenueQueryNormalizer.toJapaneseVariant(q).lowercase()
+        val compactQ = VenueQueryNormalizer.compactKey(q)
+        val fields = listOfNotNull(name, nameJa, nameZh, city, prefecture, region) + aliases
+        return fields.any { field ->
+            val lower = field.lowercase()
+            lower.contains(q) ||
+                lower.contains(jaQ) ||
+                VenueQueryNormalizer.compactKey(field).contains(compactQ)
+        }
     }
 }
 

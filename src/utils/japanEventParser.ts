@@ -6,6 +6,7 @@ export interface ParsedJapanEventDraft {
   title: string;
   artist: string;
   date: string;
+  candidateDates: string[];
   doorsOpenTime: string;
   startTime: string;
   venueName: string;
@@ -79,12 +80,159 @@ const findMetaContent = (html: string, key: string): string => {
 };
 
 const stripHtmlToText = (html: string): string =>
-  decodeHtmlEntities(
-    html
-      .replace(/<script[\s\S]*?<\/script>/gi, " ")
-      .replace(/<style[\s\S]*?<\/style>/gi, " ")
-      .replace(/<[^>]+>/g, "\n"),
-  );
+  html
+    .replace(/<(script|style|noscript|svg|nav|footer)[^>]*>[\s\S]*?<\/\1>/gi, "\n")
+    .replace(/<(br|p|div|li|tr|dd|dt|h[1-6]|section|article)[^>]*>/gi, "\n")
+    .replace(/<[^>]+>/g, " ")
+    .split("\n")
+    .map((line) => decodeHtmlEntities(line).trim())
+    .filter(Boolean)
+    .join("\n");
+
+const formatCastSummary = (names: string[]): string => {
+  const unique = Array.from(new Set(names.map((n) => n.trim()).filter(Boolean)));
+  if (unique.length === 0) return "";
+  if (unique.length <= 4) return unique.join(" / ");
+  return `${unique.slice(0, 4).join(" / ")} 等 ${unique.length} 人`;
+};
+
+const splitCastLine = (rawLine: string): string[] => {
+  const clean = rawLine
+    .replace(/^[・•●◆■▶▷\-*]\s*/, "")
+    .replace(/（[^）]{1,20}）|\([^)]{1,20}\)/g, "")
+    .trim();
+  if (clean.length < 2 || /^https?:\/\//i.test(clean)) return [];
+  if (/^\d{4}[/年.-]|^開場|^開演|^¥|^￥/.test(clean)) return [];
+
+  const roleSplit = clean.split(/[:：]/);
+  const target =
+    roleSplit.length >= 2 && roleSplit[1].trim().length >= 2 && roleSplit[1].trim().length <= 40
+      ? roleSplit[1].trim()
+      : clean;
+
+  return target
+    .split(/[、,/／・|｜]|\s{2,}/)
+    .map((n) => n.trim().replace(/(?:ほか|他)$/, "").trim())
+    .filter((n) => n.length >= 2 && n.length <= 28 && !/^\d+$/.test(n));
+};
+
+const extractCastNames = (text: string): string => {
+  const lines = text
+    .replace(/\r/g, "")
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean);
+  const headingRe = /^(?:キャスト|CAST|出演者|出演|登壇|Starring|ARTIST|アーティスト)\s*[:：]?\s*(.*)$/i;
+  const stopRe = /^(?:スタッフ|STAFF|チケット|TICKET|料金|会場|劇場|公演日程|日程|スケジュール|あらすじ|STORY|お問い合わせ|主催|企画|制作|NEWS)/i;
+
+  const collected: string[] = [];
+  let capturing = false;
+  let capturedLines = 0;
+
+  for (const line of lines) {
+    const head = line.match(headingRe);
+    if (head) {
+      capturing = true;
+      capturedLines = 0;
+      if (head[1]?.trim()) {
+        collected.push(...splitCastLine(head[1].trim()));
+      }
+      continue;
+    }
+    if (capturing) {
+      if (stopRe.test(line) || capturedLines >= 14 || collected.length >= 12) {
+        capturing = false;
+        if (collected.length > 0) break;
+        continue;
+      }
+      collected.push(...splitCastLine(line));
+      capturedLines += 1;
+    }
+  }
+
+  if (collected.length === 0) {
+    const fallback = text.match(/(?:出演(?:者)?|キャスト|CAST|アーティスト|ARTIST)\s*[:：]\s*([^\n\r。]{2,80})/i);
+    if (fallback?.[1]) {
+      collected.push(...splitCastLine(fallback[1]));
+    }
+  }
+
+  return formatCastSummary(collected);
+};
+
+const extractPerformanceDates = (text: string): string[] => {
+  const scored = new Map<string, number>();
+  const positiveCtx = /公演日程|開催日|公演期間|日程|スケジュール|Schedule|Day\s*\d|開場|開演|OPEN|START|劇場|会場/i;
+  const negativeCtx = /更新|発表|公開|受付|抽選|先行|発売|締切|Copyright|©|NEWS|お知らせ|記事|投稿/i;
+  const weekdayCtx = /[（(]\s*[月火水木金土日祝]\s*[）)]/;
+
+  const addDate = (iso: string, score: number) => {
+    const prev = scored.get(iso);
+    if (prev === undefined || score > prev) {
+      scored.set(iso, score);
+    }
+  };
+
+  // 1. Multi-day ranges e.g. 2026年5月1日(金)〜5月10日(日)
+  const rangeRe =
+    /(20\d{2})\s*[/年.-]\s*(\d{1,2})\s*[/月.-]\s*(\d{1,2})\s*日?(?:\s*[（(][月火水木金土日祝][）)])?\s*[〜～\-–—・]\s*(?:(20\d{2})\s*[/年.-]\s*)?(?:(\d{1,2})\s*[/月.-]\s*)?(\d{1,2})\s*日?/g;
+  let rm: RegExpExecArray | null;
+  while ((rm = rangeRe.exec(text)) !== null) {
+    const ctx = text.slice(Math.max(0, rm.index - 50), Math.min(text.length, rm.index + rm[0].length + 50));
+    let score = 4;
+    if (positiveCtx.test(ctx)) score += 5;
+    if (negativeCtx.test(ctx)) score -= 10;
+    if (score < 0) continue;
+
+    const y1 = Number(rm[1]);
+    const m1 = Number(rm[2]);
+    const d1 = Number(rm[3]);
+    const y2 = rm[4] ? Number(rm[4]) : y1;
+    const m2 = rm[5] ? Number(rm[5]) : m1;
+    const d2 = Number(rm[6]);
+    const start = new Date(Date.UTC(y1, m1 - 1, d1));
+    const end = new Date(Date.UTC(y2, m2 - 1, d2));
+    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end < start) continue;
+
+    const cur = new Date(start);
+    let guard = 0;
+    while (cur <= end && guard < 14) {
+      addDate(`${cur.getUTCFullYear()}-${pad2(cur.getUTCMonth() + 1)}-${pad2(cur.getUTCDate())}`, score);
+      cur.setUTCDate(cur.getUTCDate() + 1);
+      guard += 1;
+    }
+  }
+
+  // 2. Individual dates with context scoring
+  const singleRe = /(20\d{2})\s*[/年.-]\s*(\d{1,2})\s*[/月.-]\s*(\d{1,2})\s*日?/g;
+  let sm: RegExpExecArray | null;
+  while ((sm = singleRe.exec(text)) !== null) {
+    const y = Number(sm[1]);
+    const mo = Number(sm[2]);
+    const d = Number(sm[3]);
+    if (mo < 1 || mo > 12 || d < 1 || d > 31) continue;
+    const iso = `${y}-${pad2(mo)}-${pad2(d)}`;
+    const ctx = text.slice(Math.max(0, sm.index - 55), Math.min(text.length, sm.index + sm[0].length + 55));
+    const after = text.slice(sm.index, Math.min(text.length, sm.index + sm[0].length + 10));
+    let score = 0;
+    if (positiveCtx.test(ctx)) score += 5;
+    if (weekdayCtx.test(after)) score += 3;
+    if (negativeCtx.test(ctx)) score -= 10;
+    addDate(iso, score);
+  }
+
+  const positive = Array.from(scored.entries())
+    .filter(([, s]) => s > 0)
+    .map(([d]) => d)
+    .sort();
+  if (positive.length > 0) return positive.slice(0, 20);
+
+  return Array.from(scored.entries())
+    .filter(([, s]) => s >= 0)
+    .map(([d]) => d)
+    .sort()
+    .slice(0, 12);
+};
 
 const extractJsonLdEvent = (html: string): Partial<ParsedJapanEventDraft> => {
   const regex = /<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi;
@@ -129,14 +277,13 @@ const extractJsonLdEvent = (html: string): Partial<ParsedJapanEventDraft> => {
     }
 
     let artist = "";
-    const performer = obj.performer;
+    const performer = obj.performer ?? obj.actor;
     if (Array.isArray(performer)) {
-      artist = performer
+      const names = performer
         .map((p) => (typeof p === "string" ? p : String((p as Record<string, unknown>)?.name ?? "")))
         .map(decodeHtmlEntities)
-        .filter(Boolean)
-        .slice(0, 3)
-        .join(" / ");
+        .filter(Boolean);
+      artist = formatCastSummary(names);
     } else if (performer && typeof performer === "object") {
       artist = decodeHtmlEntities(String((performer as Record<string, unknown>).name ?? ""));
     } else if (typeof performer === "string") {
@@ -183,11 +330,13 @@ export const parseJapanEventText = (
     .map((line) => line.trim())
     .filter(Boolean);
 
-  const date = normalizeJapaneseDate(normalized);
+  const candidateDates = extractPerformanceDates(normalized);
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const date = candidateDates.find((d) => d >= todayIso) ?? candidateDates[0] ?? "";
   const openMatch = normalized.match(/(?:開場|OPEN)\s*[:：]?\s*(\d{1,2}:\d{2})/i);
   const startMatch = normalized.match(/(?:開演|START)\s*[:：]?\s*(\d{1,2}:\d{2})/i);
-  const venueMatch = normalized.match(/(?:会場|場所|開催場所|VENUE)\s*[:：]\s*([^\n\r。|｜]{2,60})/i);
-  const artistMatch = normalized.match(/(?:出演(?:者)?|アーティスト|ARTIST)\s*[:：]\s*([^\n\r。]{2,60})/i);
+  const venueMatch = normalized.match(/(?:会場|劇場|場所|開催場所|VENUE)\s*[:：]\s*([^\n\r。|｜]{2,60})/i);
+  const artist = extractCastNames(normalized);
 
   const firstTitleLine =
     lines.find((line) => !/^https?:\/\//i.test(line) && line.length >= 3) ?? "";
@@ -204,8 +353,9 @@ export const parseJapanEventText = (
     sourceUrl,
     sourceLabel: label,
     title: cleanTitle(firstTitleLine),
-    artist: artistMatch ? artistMatch[1].trim() : "",
+    artist,
     date,
+    candidateDates,
     doorsOpenTime: padTime(openMatch?.[1]),
     startTime: padTime(startMatch?.[1]),
     venueName: venueMatch ? venueMatch[1].trim() : "",
@@ -224,18 +374,24 @@ export const parseJapanEventHtml = (
   const htmlTitle = titleTagMatch ? decodeHtmlEntities(titleTagMatch[1]) : "";
   const ogDesc = findMetaContent(html, "og:description") || findMetaContent(html, "description");
   const plainText = stripHtmlToText(html);
-  const combined = `${ogTitle}\n${ogDesc}\n${plainText.slice(0, 8000)}`;
+  const combined = `${ogTitle}\n${ogDesc}\n${plainText.slice(0, 18000)}`;
   const textParsed = parseJapanEventText(combined, sourceUrl);
 
   const label = detectSourceLabel(sourceUrl);
   const title = cleanTitle(ld.title || ogTitle || htmlTitle || textParsed.title);
+  const candidateDates = Array.from(
+    new Set([ld.date, ...textParsed.candidateDates].filter((d): d is string => Boolean(d))),
+  ).sort();
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const date = ld.date || candidateDates.find((d) => d >= todayIso) || candidateDates[0] || "";
 
   return {
     sourceUrl,
     sourceLabel: label,
     title,
     artist: ld.artist || textParsed.artist,
-    date: ld.date || textParsed.date,
+    date,
+    candidateDates,
     doorsOpenTime: ld.doorsOpenTime || textParsed.doorsOpenTime,
     startTime: ld.startTime || textParsed.startTime,
     venueName: ld.venueName || textParsed.venueName,

@@ -76,6 +76,13 @@ export function CalendarView({
   const [importInput, setImportInput] = useState("");
   const [isImporting, setIsImporting] = useState(false);
   const [importError, setImportError] = useState("");
+  const [pendingMultiDay, setPendingMultiDay] = useState<{
+    title: string;
+    artist: string;
+    sourceLabel: string;
+    dates: string[];
+    preset: EventFormPreset;
+  } | null>(null);
 
   const weekdayLabels = useMemo(() => {
     const lang = i18n.language || "zh";
@@ -209,7 +216,17 @@ export function CalendarView({
       );
       setIsImportOpen(false);
       setImportInput("");
-      onImportEventPreset(preset, draft.sourceLabel);
+      if (draft.candidateDates.length > 1) {
+        setPendingMultiDay({
+          title: draft.title,
+          artist: draft.artist,
+          sourceLabel: draft.sourceLabel,
+          dates: draft.candidateDates,
+          preset,
+        });
+      } else {
+        onImportEventPreset(preset, draft.sourceLabel);
+      }
     } catch (error) {
       const msg = error instanceof Error ? error.message : "";
       if (msg === "EMPTY_INPUT") {
@@ -572,6 +589,63 @@ export function CalendarView({
                     </button>
                   </div>
                 </form>
+              </div>
+            </div>,
+            document.body,
+          )
+        : null}
+
+      {/* Multi-Day Performance Date Picker Modal */}
+      {pendingMultiDay
+        ? createPortal(
+            <div className="calendar-modal-backdrop" role="presentation">
+              <div className="calendar-modal" role="dialog" aria-modal="true" aria-label="Select performance date">
+                <div className="calendar-modal__header">
+                  <div>
+                    <span className="eyebrow">MULTI-DAY SCHEDULE</span>
+                    <h3>检测到多日公演（共 {pendingMultiDay.dates.length} 天）</h3>
+                  </div>
+                  <button
+                    className="icon-button"
+                    type="button"
+                    aria-label={t("mobile.closeMenu")}
+                    onClick={() => setPendingMultiDay(null)}
+                  >
+                    <X size={17} aria-hidden="true" />
+                  </button>
+                </div>
+                <p className="calendar-modal__hint">
+                  <strong>{pendingMultiDay.title}</strong>
+                  {pendingMultiDay.artist ? ` · ${pendingMultiDay.artist}` : ""}
+                  <br />
+                  请选择你要预记录的场次日期：
+                </p>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem", marginBottom: "1rem" }}>
+                  {pendingMultiDay.dates.map((day) => (
+                    <button
+                      key={day}
+                      type="button"
+                      className={day === pendingMultiDay.preset.date ? "primary-button" : "ghost-button"}
+                      style={{ padding: "0.4rem 0.8rem", borderRadius: "999px", fontSize: "0.85rem" }}
+                      onClick={() => {
+                        const chosen = pendingMultiDay;
+                        setPendingMultiDay(null);
+                        onImportEventPreset({ ...chosen.preset, date: day }, chosen.sourceLabel);
+                      }}
+                    >
+                      {day}
+                    </button>
+                  ))}
+                </div>
+                <div className="calendar-modal__actions">
+                  <button
+                    className="ghost-button"
+                    type="button"
+                    onClick={() => setPendingMultiDay(null)}
+                  >
+                    {t("common.cancel")}
+                  </button>
+                </div>
               </div>
             </div>,
             document.body,

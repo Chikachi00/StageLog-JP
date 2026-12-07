@@ -62,11 +62,41 @@ class TicketRepository @Inject constructor(
         stamped.forEach { reminderScheduler.scheduleForTicket(it) }
     }
 
-    suspend fun syncFromCloud(): Result<Int> = supabaseService.fetchCloudTickets().map { cloudTickets ->
+    suspend fun fetchCloudTickets(): Result<List<TicketApplication>> = supabaseService.fetchCloudTickets()
+
+    suspend fun countLocalOnlyRealTickets(cloudIds: Set<String>): Int {
+        val local = ticketDao.getAllSnapshot()
+        return local.count { !it.id.startsWith("sample-") && it.id !in cloudIds }
+    }
+
+    suspend fun applyCloudOverwrite(cloudTickets: List<TicketApplication>): Int {
+        val previous = ticketDao.getAllSnapshot()
+        previous.forEach { reminderScheduler.cancelForTicket(it.id) }
+        ticketDao.deleteAll()
         if (cloudTickets.isNotEmpty()) {
             ticketDao.upsertAll(cloudTickets.map { it.toEntity() })
             cloudTickets.forEach { reminderScheduler.scheduleForTicket(it) }
         }
-        cloudTickets.size
+        return cloudTickets.size
+    }
+
+    suspend fun applyCloudMergeUpload(cloudTickets: List<TicketApplication>): Int {
+        val cloudIds = cloudTickets.map { it.id }.toSet()
+        val local = ticketDao.getAllSnapshot().map { it.toDomain() }
+        local.filter { it.id.startsWith("sample-") }.forEach {
+            ticketDao.deleteById(it.id)
+            reminderScheduler.cancelForTicket(it.id)
+        }
+        val localOnlyReal = local.filter { !it.id.startsWith("sample-") && it.id !in cloudIds }
+        localOnlyReal.forEach { supabaseService.upsertCloudTicket(it) }
+        if (cloudTickets.isNotEmpty()) {
+            ticketDao.upsertAll(cloudTickets.map { it.toEntity() })
+            cloudTickets.forEach { reminderScheduler.scheduleForTicket(it) }
+        }
+        return cloudTickets.size + localOnlyReal.size
+    }
+
+    suspend fun syncFromCloud(): Result<Int> = supabaseService.fetchCloudTickets().map { cloudTickets ->
+        applyCloudOverwrite(cloudTickets)
     }
 }
