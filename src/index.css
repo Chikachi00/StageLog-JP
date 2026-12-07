@@ -5520,6 +5520,124 @@ textarea:focus {
   display: contents;
 }
 
+/* Universal Settings Drawer & Account Popover layout fix (Desktop + Mobile) */
+.mobile-drawer {
+  z-index: 120;
+}
+
+.mobile-drawer__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.mobile-drawer__header .icon-button,
+.auth-popover__header .icon-button {
+  width: 2.15rem !important;
+  height: 2.15rem !important;
+  min-height: 2.15rem !important;
+  padding: 0 !important;
+  flex-shrink: 0 !important;
+}
+
+.auth-popover__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+}
+
+.mobile-drawer .auth-panel,
+.mobile-drawer .auth-panel--compact-menu {
+  display: grid !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  justify-items: stretch;
+  gap: 0.55rem;
+}
+
+.mobile-drawer .auth-entry-button {
+  width: 100%;
+  justify-content: center;
+}
+
+.mobile-drawer .auth-popover {
+  position: static !important;
+  inset: auto !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  max-height: none !important;
+  padding: 0.85rem !important;
+  box-shadow: none !important;
+  border-radius: 14px;
+  overflow: visible !important;
+}
+
+.mobile-drawer .account-menu__identity {
+  min-width: 0;
+  word-break: break-all;
+}
+
+.mobile-drawer .profile-panel {
+  width: 100%;
+  min-width: 0;
+}
+
+.mobile-drawer .profile-panel label {
+  display: grid;
+  gap: 0.3rem;
+  width: 100%;
+  text-align: left;
+}
+
+.mobile-drawer .profile-panel input {
+  width: 100%;
+  min-width: 0;
+}
+
+.mobile-drawer[data-theme="night"] .mobile-drawer__panel {
+  background: rgba(24, 24, 28, 0.96);
+  border-left-color: rgba(255, 255, 255, 0.12);
+  --ink: #f4f2ee;
+  --muted: #a2a0a8;
+  --line: rgba(255, 255, 255, 0.12);
+  --paper: #18181c;
+  --soft: #232329;
+  --accent: #e8a84c;
+  --accent-soft: rgba(232, 168, 76, 0.16);
+  --surface-paper: #1e1e24;
+  color: #f4f2ee;
+}
+
+.mobile-drawer[data-theme="night"] .icon-button,
+.mobile-drawer[data-theme="night"] .ghost-button {
+  background: rgba(255, 255, 255, 0.08) !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+  color: #f4f2ee !important;
+}
+
+.mobile-drawer[data-theme="night"] .primary-button {
+  background: #e8a84c !important;
+  color: #111113 !important;
+}
+
+.mobile-drawer[data-theme="night"] .auth-popover,
+.mobile-drawer[data-theme="night"] .account-menu__identity,
+.mobile-drawer[data-theme="night"] .mobile-drawer__section,
+.mobile-drawer[data-theme="night"] .backup-panel,
+.mobile-drawer[data-theme="night"] .profile-panel {
+  background: #1e1e24 !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
+  color: #f4f2ee;
+}
+
+.mobile-drawer[data-theme="night"] input {
+  background: #232329 !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+  color: #f4f2ee !important;
+}
+
 /* ===== iOS 26 Liquid Glass Mobile UI (< 768px) ===== */
 .app-shell[data-theme="night"] .calendar-page .icon-button,
 .app-shell[data-theme="night"] .calendar-today-btn,
