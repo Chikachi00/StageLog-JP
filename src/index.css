@@ -6235,8 +6235,16 @@ textarea:focus {
   background: #eff1f4;
 }
 
+.footprint-map--transit {
+  background: #eef3f8;
+}
+
 .app-shell[data-theme="night"] .footprint-map--canvas {
   background: #1a1c22;
+}
+
+.app-shell[data-theme="night"] .footprint-map--transit .leaflet-tile-pane {
+  filter: invert(0.9) hue-rotate(185deg) saturate(0.75) brightness(0.92);
 }
 
 .footprint-pill-icon-wrapper {

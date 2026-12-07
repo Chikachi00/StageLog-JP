@@ -36,8 +36,10 @@ function cropImageToSquareDataUrl(file: File, size = 256): Promise<string> {
 export function ProfilePanel() {
   const { t } = useTranslation();
   const { user } = useAuth();
-  const { avatarUrl, profile, profileError, profileLoading, saveProfile, updateAvatar } = useUserSettings();
+  const { avatarUrl, bio, profile, profileError, profileLoading, saveProfile, updateAvatar, updateBio } =
+    useUserSettings();
   const [displayName, setDisplayName] = useState("");
+  const [bioDraft, setBioDraft] = useState("");
   const [username, setUsername] = useState("");
   const [homeRegion, setHomeRegion] = useState("");
   const [message, setMessage] = useState("");
@@ -50,6 +52,10 @@ export function ProfilePanel() {
     setUsername(profile?.username ?? "");
     setHomeRegion(profile?.homeRegion ?? "");
   }, [profile]);
+
+  useEffect(() => {
+    setBioDraft(bio);
+  }, [bio]);
 
   const handleAvatarFileChange = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -93,6 +99,7 @@ export function ProfilePanel() {
         username: username.trim() || undefined,
         homeRegion: homeRegion.trim() || undefined,
       });
+      await updateBio(bioDraft);
       setMessage(t("profile.saved"));
       setIsEditingFields(false);
     } catch (error) {
@@ -146,6 +153,7 @@ export function ProfilePanel() {
             ) : null}
           </div>
           <span>{user?.email || t("profile.signInHint")}</span>
+          {bio ? <span style={{ fontSize: "0.78rem", opacity: 0.85 }}>{bio}</span> : null}
           {avatarUrl ? (
             <button
               className="profile-avatar-remove"
@@ -167,6 +175,15 @@ export function ProfilePanel() {
             <input
               value={displayName}
               onChange={(event) => setDisplayName(event.target.value)}
+              disabled={profileLoading || saving}
+            />
+          </label>
+          <label>
+            个人简介
+            <input
+              value={bioDraft}
+              onChange={(event) => setBioDraft(event.target.value)}
+              placeholder="这位旅人选择保持神秘"
               disabled={profileLoading || saving}
             />
           </label>

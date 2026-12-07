@@ -109,6 +109,29 @@ import org.osmdroid.views.overlay.TilesOverlay
 import java.io.File
 import kotlin.math.roundToInt
 
+private val GOOGLE_JA_TRANSIT_SOURCE: OnlineTileSourceBase =
+    object : OnlineTileSourceBase(
+        "Google-JA-Transit-2x",
+        2,
+        19,
+        512,
+        "",
+        arrayOf(
+            "https://mt0.google.com/vt/lyrs=m,transit&hl=ja&scale=2",
+            "https://mt1.google.com/vt/lyrs=m,transit&hl=ja&scale=2",
+            "https://mt2.google.com/vt/lyrs=m,transit&hl=ja&scale=2",
+            "https://mt3.google.com/vt/lyrs=m,transit&hl=ja&scale=2",
+        ),
+        "© Google",
+    ) {
+        override fun getTileURLString(pMapTileIndex: Long): String {
+            val z = MapTileIndex.getZoom(pMapTileIndex)
+            val x = MapTileIndex.getX(pMapTileIndex)
+            val y = MapTileIndex.getY(pMapTileIndex)
+            return "$baseUrl&x=$x&y=$y&z=$z"
+        }
+    }
+
 private fun esriCanvasTileSource(name: String, servicePath: String): OnlineTileSourceBase =
     object : OnlineTileSourceBase(
         name,
@@ -147,6 +170,7 @@ fun ExploreScreen(
     val strings = LocalStageLogStrings.current
     var focusedPin by remember { mutableStateOf<FootprintPin?>(null) }
     var showRouteLines by remember { mutableStateOf(true) }
+    var useMinimalGrayMap by remember { mutableStateOf(false) }
     var selectedPrefCode by remember { mutableStateOf<String?>(null) }
     var iconEditingPin by remember { mutableStateOf<FootprintPin?>(null) }
     var customEmojiDraft by remember { mutableStateOf("") }
@@ -279,6 +303,7 @@ fun ExploreScreen(
                                 pins = state.pins,
                                 routePins = if (showRouteLines) state.routePins else emptyList(),
                                 focusedPin = focusedPin,
+                                useMinimalGrayMap = useMinimalGrayMap,
                                 onSelectPin = { focusedPin = it },
                                 modifier = Modifier.fillMaxSize(),
                             )
@@ -312,36 +337,55 @@ fun ExploreScreen(
                                 }
                             }
 
-                            // Floating top-right route toggle HUD
-                            Surface(
-                                onClick = { showRouteLines = !showRouteLines },
-                                shape = CircleShape,
-                                color = if (showRouteLines) colors.accent else colors.surface.copy(alpha = 0.90f),
-                                border = BorderStroke(
-                                    width = 0.8.dp,
-                                    color = if (showRouteLines) colors.accent else colors.line,
-                                ),
-                                shadowElevation = 4.dp,
+                            // Floating top-right controls: map style + route toggle
+                            Row(
                                 modifier = Modifier
                                     .align(Alignment.TopEnd)
                                     .padding(12.dp),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                Surface(
+                                    onClick = { useMinimalGrayMap = !useMinimalGrayMap },
+                                    shape = CircleShape,
+                                    color = colors.surface.copy(alpha = 0.92f),
+                                    border = BorderStroke(0.8.dp, colors.line),
+                                    shadowElevation = 4.dp,
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Route,
-                                        contentDescription = "Toggle route",
-                                        tint = if (showRouteLines) colors.accentInk else colors.ink,
-                                        modifier = Modifier.size(14.dp),
-                                    )
                                     Text(
-                                        text = strings.mapRouteToggle,
+                                        text = if (useMinimalGrayMap) "极简灰" else "电车图",
                                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                        color = if (showRouteLines) colors.accentInk else colors.ink,
+                                        color = colors.ink,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                                     )
+                                }
+                                Surface(
+                                    onClick = { showRouteLines = !showRouteLines },
+                                    shape = CircleShape,
+                                    color = if (showRouteLines) colors.accent else colors.surface.copy(alpha = 0.90f),
+                                    border = BorderStroke(
+                                        width = 0.8.dp,
+                                        color = if (showRouteLines) colors.accent else colors.line,
+                                    ),
+                                    shadowElevation = 4.dp,
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Route,
+                                            contentDescription = "Toggle route",
+                                            tint = if (showRouteLines) colors.accentInk else colors.ink,
+                                            modifier = Modifier.size(14.dp),
+                                        )
+                                        Text(
+                                            text = strings.mapRouteToggle,
+                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                            color = if (showRouteLines) colors.accentInk else colors.ink,
+                                        )
+                                    }
                                 }
                             }
 
@@ -1016,6 +1060,7 @@ private fun FootprintInteractiveMap(
     pins: List<FootprintPin>,
     routePins: List<FootprintPin>,
     focusedPin: FootprintPin?,
+    useMinimalGrayMap: Boolean = false,
     onSelectPin: (FootprintPin) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -1047,22 +1092,34 @@ private fun FootprintInteractiveMap(
         }
     }
 
+    val darkTransitFilter = remember {
+        ColorMatrixColorFilter(
+            ColorMatrix(
+                floatArrayOf(
+                    -0.84f, 0f, 0f, 0f, 224f,
+                    0f, -0.84f, 0f, 0f, 228f,
+                    0f, 0f, -0.78f, 0f, 236f,
+                    0f, 0f, 0f, 1f, 0f,
+                ),
+            ),
+        )
+    }
+
     val mapView = remember {
         Configuration.getInstance().apply {
-            userAgentValue = "StageLogJP/2.1 (Android; +https://stage-log-jp.vercel.app)"
+            userAgentValue = "Mozilla/5.0 (Linux; Android 14) StageLogJP/2.2"
             osmdroidBasePath = File(context.cacheDir, "osmdroid")
             osmdroidTileCache = File(context.cacheDir, "osmdroid/tiles")
         }
         MapView(context).apply {
-            setTileSource(if (isDark) ESRI_DARK_BASE else ESRI_LIGHT_BASE)
+            setTileSource(GOOGLE_JA_TRANSIT_SOURCE)
             setMultiTouchControls(true)
             zoomController.setVisibility(CustomZoomButtonsController.Visibility.NEVER)
-            // Keep raster tiles crisp on high-DPI displays instead of stretching 3x into giant blurry text
             isTilesScaledToDpi = false
-            tilesScaleFactor = 1.2f
+            tilesScaleFactor = 1.0f
             minZoomLevel = 2.0
-            maxZoomLevel = 16.0
-            controller.setZoom(8.5)
+            maxZoomLevel = 19.0
+            controller.setZoom(9.0)
             controller.setCenter(GeoPoint(35.6812, 139.7671))
             setOnTouchListener { view, event ->
                 when (event.actionMasked) {
@@ -1107,15 +1164,29 @@ private fun FootprintInteractiveMap(
                     lastThemeKey = themeSig
                 }
 
-                // 1) Base & reference tile layers (only swap on Light/Dark change — zero flicker!)
-                val targetBase = if (isDark) ESRI_DARK_BASE else ESRI_LIGHT_BASE
+                // 1) Base & reference tile layers (Google JA Transit default, or Esri Minimal Gray on toggle)
+                val targetBase = when {
+                    !useMinimalGrayMap -> GOOGLE_JA_TRANSIT_SOURCE
+                    isDark -> ESRI_DARK_BASE
+                    else -> ESRI_LIGHT_BASE
+                }
                 if (mv.tileProvider.tileSource.name() != targetBase.name()) {
                     mv.setTileSource(targetBase)
+                    mv.tilesScaleFactor = if (useMinimalGrayMap) 1.2f else 1.0f
+                    mv.maxZoomLevel = if (useMinimalGrayMap) 16.0 else 19.0
                 }
-                if (activeRefOverlay !== refOverlay) {
-                    activeRefOverlay?.let { mv.overlays.remove(it) }
-                    mv.overlays.add(0, refOverlay)
-                    activeRefOverlay = refOverlay
+                mv.overlayManager.tilesOverlay.setColorFilter(
+                    if (!useMinimalGrayMap && isDark) darkTransitFilter else null,
+                )
+                if (useMinimalGrayMap) {
+                    if (activeRefOverlay !== refOverlay) {
+                        activeRefOverlay?.let { mv.overlays.remove(it) }
+                        mv.overlays.add(0, refOverlay)
+                        activeRefOverlay = refOverlay
+                    }
+                } else if (activeRefOverlay != null) {
+                    mv.overlays.remove(activeRefOverlay)
+                    activeRefOverlay = null
                 }
 
                 // 2) Route polyline (only rebuild when route points or theme actually change)

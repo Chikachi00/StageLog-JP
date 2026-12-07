@@ -7,6 +7,7 @@ import com.chikachi.stagelog.core.data.PreferencesStore
 import com.chikachi.stagelog.core.model.BuiltInVenue
 import com.chikachi.stagelog.core.network.OnlineVenueResult
 import com.chikachi.stagelog.core.network.PhotonPlaceSearchClient
+import com.chikachi.stagelog.core.network.SupabaseService
 import com.chikachi.stagelog.core.repository.EventRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
@@ -15,6 +16,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -58,6 +60,7 @@ class ExploreViewModel @Inject constructor(
     private val venueStore: BuiltInVenueStore,
     private val onlineSearchClient: PhotonPlaceSearchClient,
     private val preferencesStore: PreferencesStore,
+    private val supabaseService: SupabaseService,
 ) : ViewModel() {
     private val activeTab = MutableStateFlow(ExploreSubTab.FOOTPRINT)
     private val searchQuery = MutableStateFlow("")
@@ -167,6 +170,10 @@ class ExploreViewModel @Inject constructor(
     fun setVenueIcon(venueId: String, icon: String?) {
         viewModelScope.launch {
             preferencesStore.setVenueIcon(venueId, icon)
+            if (supabaseService.currentUserId() != null) {
+                val latest = preferencesStore.venueIcons.first()
+                supabaseService.updateCloudUserMetadata(venueIcons = latest)
+            }
         }
     }
 

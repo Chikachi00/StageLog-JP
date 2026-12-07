@@ -51,6 +51,9 @@ class EventRepository @Inject constructor(
         )
         eventDao.upsert(resolved.toEntity(json))
         supabaseService.upsertCloudEvent(resolved)
+        if (resolved.latitude != null && resolved.longitude != null && venueStore.findById(resolved.venueId) == null) {
+            supabaseService.upsertCloudCustomVenue(resolved)
+        }
         return resolved
     }
 
@@ -67,7 +70,27 @@ class EventRepository @Inject constructor(
         eventDao.upsertAll(stamped.map { it.toEntity(json) })
     }
 
-    suspend fun fetchCloudEvents(): Result<List<EventRecord>> = supabaseService.fetchCloudEvents()
+    suspend fun fetchCloudEvents(): Result<List<EventRecord>> = supabaseService.fetchCloudEvents().map { events ->
+        val customVenues = supabaseService.fetchCloudCustomVenues().getOrDefault(emptyList())
+        if (customVenues.isEmpty()) {
+            events
+        } else {
+            val byId = customVenues.associateBy { it.id }
+            val byName = customVenues.associateBy { it.name.lowercase() }
+            events.map { event ->
+                if (event.latitude != null && event.longitude != null) {
+                    event
+                } else {
+                    val cv = byId[event.venueId] ?: byName[event.venueName.lowercase()]
+                    if (cv?.latitude != null && cv.longitude != null) {
+                        event.copy(latitude = cv.latitude, longitude = cv.longitude)
+                    } else {
+                        event
+                    }
+                }
+            }
+        }
+    }
 
     suspend fun countLocalOnlyRealEvents(cloudIds: Set<String>): Int {
         val local = eventDao.getAllSnapshot()

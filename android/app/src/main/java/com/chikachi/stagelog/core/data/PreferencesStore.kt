@@ -116,4 +116,10 @@ class PreferencesStore @Inject constructor(
             prefs[venueIconsJsonKey] = Json.encodeToString(current)
         }
     }
+
+    suspend fun setAllVenueIcons(icons: Map<String, String>) {
+        context.settingsDataStore.edit { prefs ->
+            prefs[venueIconsJsonKey] = Json.encodeToString(icons)
+        }
+    }
 }

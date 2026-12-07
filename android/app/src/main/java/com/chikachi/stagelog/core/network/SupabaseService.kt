@@ -21,8 +21,37 @@ import io.github.jan.supabase.storage.Storage
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 import javax.inject.Inject
 import javax.inject.Singleton
+
+@Serializable
+data class CloudProfileDto(
+    val id: String = "",
+    val email: String? = null,
+    @SerialName("display_name") val displayName: String? = null,
+    @SerialName("avatar_url") val avatarUrl: String? = null,
+)
+
+@Serializable
+data class CloudCustomVenueDto(
+    val id: String = "",
+    @SerialName("user_id") val userId: String = "",
+    val name: String = "",
+    val city: String? = null,
+    val country: String? = null,
+    val latitude: Double? = null,
+    val longitude: Double? = null,
+    val category: String? = null,
+)
 
 data class AuthUserState(
     val isConfigured: Boolean,
@@ -99,6 +128,100 @@ class SupabaseService @Inject constructor() {
 
     suspend fun signOut(): Result<Unit> = runCatching {
         client?.auth?.signOut()
+    }
+
+    suspend fun fetchCloudProfile(): Result<CloudProfileDto?> = runCatching {
+        val supa = client ?: return@runCatching null
+        val uid = currentUserId() ?: return@runCatching null
+        supa.from("profiles")
+            .select {
+                filter { eq("id", uid) }
+            }
+            .decodeList<CloudProfileDto>()
+            .firstOrNull()
+    }
+
+    suspend fun upsertCloudProfile(
+        displayName: String? = null,
+        avatarUrl: String? = null,
+    ): Result<Unit> = runCatching {
+        val supa = client ?: return@runCatching
+        val user = supa.auth.currentUserOrNull() ?: return@runCatching
+        val existing = fetchCloudProfile().getOrNull()
+        val dto = CloudProfileDto(
+            id = user.id,
+            email = user.email ?: existing?.email,
+            displayName = displayName ?: existing?.displayName,
+            avatarUrl = avatarUrl ?: existing?.avatarUrl,
+        )
+        supa.from("profiles").upsert(dto)
+    }
+
+    suspend fun fetchCloudCustomVenues(): Result<List<CloudCustomVenueDto>> = runCatching {
+        val supa = client ?: return@runCatching emptyList()
+        val uid = currentUserId() ?: return@runCatching emptyList()
+        supa.from("custom_venues")
+            .select {
+                filter { eq("user_id", uid) }
+            }
+            .decodeList<CloudCustomVenueDto>()
+    }
+
+    suspend fun upsertCloudCustomVenue(event: EventRecord): Result<Unit> = runCatching {
+        val supa = client ?: return@runCatching
+        val uid = currentUserId() ?: return@runCatching
+        val lat = event.latitude ?: return@runCatching
+        val lon = event.longitude ?: return@runCatching
+        val venueId = event.venueId.ifBlank { "custom:${event.venueName.hashCode()}" }
+        val dto = CloudCustomVenueDto(
+            id = venueId,
+            userId = uid,
+            name = event.venueName,
+            city = event.city.ifBlank { null },
+            country = event.country.ifBlank { "Japan" },
+            latitude = lat,
+            longitude = lon,
+            category = "other",
+        )
+        supa.from("custom_venues").upsert(dto)
+    }
+
+    suspend fun fetchCloudUserMetadata(): Result<Pair<String?, Map<String, String>>> = runCatching {
+        val supa = client ?: return@runCatching (null to emptyMap())
+        val user = runCatching { supa.auth.retrieveUserForCurrentSession(updateSession = true) }.getOrNull()
+            ?: supa.auth.currentUserOrNull()
+            ?: return@runCatching (null to emptyMap())
+        val meta = user.userMetadata ?: return@runCatching (null to emptyMap())
+        val bio = meta["bio"]?.jsonPrimitive?.contentOrNull
+        val iconsObj = runCatching { meta["venue_icons"]?.jsonObject }.getOrNull()
+        val icons = buildMap {
+            iconsObj?.forEach { (k, v) ->
+                val value = runCatching { v.jsonPrimitive.contentOrNull }.getOrNull()
+                if (!value.isNullOrBlank()) put(k, value)
+            }
+        }
+        bio to icons
+    }
+
+    suspend fun updateCloudUserMetadata(
+        bio: String? = null,
+        venueIcons: Map<String, String>? = null,
+    ): Result<Unit> = runCatching {
+        val supa = client ?: return@runCatching
+        if (currentUserId() == null) return@runCatching
+        supa.auth.updateUser {
+            data = buildJsonObject {
+                if (bio != null) {
+                    put("bio", bio)
+                }
+                if (venueIcons != null) {
+                    put(
+                        "venue_icons",
+                        JsonObject(venueIcons.mapValues { JsonPrimitive(it.value) }),
+                    )
+                }
+            }
+        }
     }
 
     suspend fun fetchCloudEvents(): Result<List<EventRecord>> = runCatching {

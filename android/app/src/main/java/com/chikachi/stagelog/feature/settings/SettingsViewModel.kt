@@ -3,7 +3,10 @@ package com.chikachi.stagelog.feature.settings
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.net.Uri
+import android.util.Base64
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.chikachi.stagelog.core.data.PreferencesStore
@@ -21,9 +24,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.time.LocalDate
 import javax.inject.Inject
@@ -254,13 +259,20 @@ class SettingsViewModel @Inject constructor(
     fun updateProfile(nickname: String, bio: String) {
         viewModelScope.launch {
             preferencesStore.setProfile(nickname, bio)
-            message.value = "个人资料已更新"
+            val synced = if (supabaseService.currentUserId() != null) {
+                val r1 = supabaseService.upsertCloudProfile(displayName = nickname.trim()).isSuccess
+                val r2 = supabaseService.updateCloudUserMetadata(bio = bio.trim()).isSuccess
+                r1 || r2
+            } else {
+                false
+            }
+            message.value = if (synced) "个人资料已更新并同步云端" else "个人资料已更新"
         }
     }
 
     fun saveAvatarFromUri(uri: Uri) {
         viewModelScope.launch {
-            val savedPath = withContext(Dispatchers.IO) {
+            val result = withContext(Dispatchers.IO) {
                 runCatching {
                     // Clean up previous avatar files
                     appContext.filesDir.listFiles { file ->
@@ -271,14 +283,105 @@ class SettingsViewModel @Inject constructor(
                     appContext.contentResolver.openInputStream(uri)?.use { input ->
                         dest.outputStream().use { output -> input.copyTo(output) }
                     } ?: return@runCatching null
+
+                    val dataUrl = encodeAvatarFileToDataUrl(dest)
+                    dest.absolutePath to dataUrl
+                }.getOrNull()
+            }
+            if (result != null) {
+                val (savedPath, dataUrl) = result
+                preferencesStore.setProfileAvatarPath(savedPath)
+                val synced = if (dataUrl != null && supabaseService.currentUserId() != null) {
+                    supabaseService.upsertCloudProfile(avatarUrl = dataUrl).isSuccess
+                } else {
+                    false
+                }
+                message.value = if (synced) "头像已更新并同步至云端" else "头像已更新"
+            } else {
+                message.value = "头像读取失败，请重试"
+            }
+        }
+    }
+
+    private fun encodeAvatarFileToDataUrl(file: File, targetSize: Int = 256): String? = runCatching {
+        val raw = BitmapFactory.decodeFile(file.absolutePath) ?: return@runCatching null
+        val minSide = minOf(raw.width, raw.height).coerceAtLeast(1)
+        val x = (raw.width - minSide) / 2
+        val y = (raw.height - minSide) / 2
+        val cropped = Bitmap.createBitmap(raw, x, y, minSide, minSide)
+        val scaled = Bitmap.createScaledBitmap(cropped, targetSize, targetSize, true)
+        val out = ByteArrayOutputStream()
+        scaled.compress(Bitmap.CompressFormat.JPEG, 85, out)
+        if (scaled !== cropped) scaled.recycle()
+        if (cropped !== raw) cropped.recycle()
+        raw.recycle()
+        "data:image/jpeg;base64," + Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+    }.getOrNull()
+
+    private suspend fun syncCloudProfile() {
+        if (supabaseService.currentUserId() == null) return
+        val cloud = supabaseService.fetchCloudProfile().getOrNull()
+        val localNick = preferencesStore.profileNickname.first()
+        val localBio = preferencesStore.profileBio.first()
+        val localAvatarPath = preferencesStore.profileAvatarPath.first()
+        val localAvatarFile = localAvatarPath.takeIf { it.isNotBlank() }?.let(::File)?.takeIf { it.exists() }
+
+        // 1) Nickname bi-directional sync
+        val cloudNick = cloud?.displayName?.trim().orEmpty()
+        if (cloudNick.isNotBlank() && (localNick == "StageLog 旅人" || localNick != cloudNick)) {
+            preferencesStore.setProfile(cloudNick, localBio)
+        } else if (cloudNick.isBlank() && localNick != "StageLog 旅人") {
+            supabaseService.upsertCloudProfile(displayName = localNick)
+        }
+
+        // 2) Avatar bi-directional sync
+        val cloudAvatar = cloud?.avatarUrl?.trim().orEmpty()
+        if (cloudAvatar.startsWith("data:image/") && cloudAvatar.contains("base64,")) {
+            val decodedPath = withContext(Dispatchers.IO) {
+                runCatching {
+                    val b64 = cloudAvatar.substringAfter("base64,")
+                    val bytes = Base64.decode(b64, Base64.DEFAULT)
+                    val dest = File(appContext.filesDir, "profile_avatar_cloud_${b64.hashCode()}.jpg")
+                    if (!dest.exists()) {
+                        appContext.filesDir.listFiles { f -> f.name.startsWith("profile_avatar_") }
+                            ?.forEach { it.delete() }
+                        dest.writeBytes(bytes)
+                    }
                     dest.absolutePath
                 }.getOrNull()
             }
-            if (savedPath != null) {
-                preferencesStore.setProfileAvatarPath(savedPath)
-                message.value = "头像已更新"
-            } else {
-                message.value = "头像读取失败，请重试"
+            if (decodedPath != null && decodedPath != localAvatarPath) {
+                preferencesStore.setProfileAvatarPath(decodedPath)
+            }
+        } else if (cloudAvatar.isBlank() && localAvatarFile != null) {
+            val dataUrl = withContext(Dispatchers.IO) { encodeAvatarFileToDataUrl(localAvatarFile) }
+            if (dataUrl != null) {
+                supabaseService.upsertCloudProfile(avatarUrl = dataUrl)
+            }
+        }
+
+        // 3) Bio & Custom Map Pin Icons bi-directional sync via Supabase Auth user_metadata
+        val metaRes = supabaseService.fetchCloudUserMetadata().getOrNull()
+        if (metaRes != null) {
+            val (cloudBio, cloudIcons) = metaRes
+            val latestNick = preferencesStore.profileNickname.first()
+            val trimmedCloudBio = cloudBio?.trim().orEmpty()
+            val defaultBio = "这位旅人选择保持神秘"
+            if (trimmedCloudBio.isNotBlank() && trimmedCloudBio != localBio) {
+                preferencesStore.setProfile(latestNick, trimmedCloudBio)
+            } else if (trimmedCloudBio.isBlank() && localBio.isNotBlank() && localBio != defaultBio) {
+                supabaseService.updateCloudUserMetadata(bio = localBio)
+            }
+
+            val localIcons = preferencesStore.venueIcons.first()
+            if (cloudIcons.isNotEmpty() || localIcons.isNotEmpty()) {
+                val merged = localIcons + cloudIcons
+                if (merged != localIcons) {
+                    preferencesStore.setAllVenueIcons(merged)
+                }
+                if (merged != cloudIcons) {
+                    supabaseService.updateCloudUserMetadata(venueIcons = merged)
+                }
             }
         }
     }
@@ -344,6 +447,7 @@ class SettingsViewModel @Inject constructor(
             } else {
                 val eCount = eventRepository.applyCloudOverwrite(cloudEvents)
                 val tCount = ticketRepository.applyCloudOverwrite(cloudTickets)
+                syncCloudProfile()
                 message.value = "已以云端为准同步：$eCount 条参战 · $tCount 条票务"
             }
             isBusy.value = false
@@ -406,6 +510,7 @@ class SettingsViewModel @Inject constructor(
                     ticketRepository.applyCloudOverwrite(cloudTickets)
                 }
             }
+            syncCloudProfile()
         }
     }
 

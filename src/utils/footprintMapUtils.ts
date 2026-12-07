@@ -9,6 +9,7 @@ export interface FootprintPoint {
   artist?: string;
   date: string;
   year: string;
+  venueId?: string;
   venueName?: string;
   city?: string;
   country?: string;
@@ -26,6 +27,7 @@ export interface MissingCoordinateEvent {
   title: string;
   date: string;
   year: string;
+  venueId?: string;
   venueName?: string;
   city?: string;
   country?: string;
@@ -105,6 +107,7 @@ export const buildFootprintPoints = (
       artist: event.artist,
       date: event.date,
       year: event.date.slice(0, 4),
+      venueId: event.venueId,
       venueName: displayVenueName,
       city: event.city,
       country: event.country,

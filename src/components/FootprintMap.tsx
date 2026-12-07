@@ -134,19 +134,7 @@ const JAPAN_TILE_BOUNDS: [[number, number], [number, number]] = [
   [46.2, 146.5],
 ];
 
-const VENUE_ICONS_STORAGE_KEY = "stagelog_venue_icons_v1";
 const PRESET_MAP_ICONS = ["", "🎤", "🎭", "🎸", "⭐", "🩷", "👑", "✨", "🎵", "🚩"] as const;
-
-const readStoredVenueIcons = (): Record<string, string> => {
-  try {
-    const raw = window.localStorage.getItem(VENUE_ICONS_STORAGE_KEY);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === "object" ? (parsed as Record<string, string>) : {};
-  } catch {
-    return {};
-  }
-};
 
 const createCapsuleMarkerIcon = (point: FootprintPoint, verticalOffsetPx = 0, customIcon?: string) => {
   const rawName = point.venueName || point.title || "Venue";
@@ -164,28 +152,15 @@ const createCapsuleMarkerIcon = (point: FootprintPoint, verticalOffsetPx = 0, cu
 
 export function FootprintMap({ points }: FootprintMapProps) {
   const { t } = useTranslation();
-  const { theme } = useUserSettings();
+  const { theme, venueIcons, updateVenueIcon } = useUserSettings();
   const isNight = theme === "night";
   const [mapMode, setMapMode] = useState<"real" | "japan47">("real");
+  const [mapStyle, setMapStyle] = useState<"transit" | "minimal">("transit");
   const [showRoutes, setShowRoutes] = useState(true);
   const [selectedPref, setSelectedPref] = useState<string | null>(null);
-  const [venueIcons, setVenueIcons] = useState<Record<string, string>>(() => readStoredVenueIcons());
 
   const handleSetVenueIcon = (venueKey: string, icon: string) => {
-    setVenueIcons((prev) => {
-      const next = { ...prev };
-      if (!icon) {
-        delete next[venueKey];
-      } else {
-        next[venueKey] = icon;
-      }
-      try {
-        window.localStorage.setItem(VENUE_ICONS_STORAGE_KEY, JSON.stringify(next));
-      } catch {
-        // ignore storage errors
-      }
-      return next;
-    });
+    void updateVenueIcon(venueKey, icon);
   };
 
   const markerIcons = useMemo(() => {
@@ -196,8 +171,10 @@ export function FootprintMap({ points }: FootprintMapProps) {
         (p) => Math.abs(p.lat - point.latitude) < 0.03 && Math.abs(p.lon - point.longitude) < 0.03,
       ).length;
       const verticalOffset = nearbyCount === 0 ? 0 : nearbyCount % 2 === 1 ? -22 : 22;
-      const venueKey = point.venueName || point.eventId;
-      result[point.eventId] = createCapsuleMarkerIcon(point, verticalOffset, venueIcons[venueKey]);
+      const icon =
+        (point.venueId ? venueIcons[point.venueId] : undefined) ||
+        (point.venueName ? venueIcons[point.venueName] : undefined);
+      result[point.eventId] = createCapsuleMarkerIcon(point, verticalOffset, icon);
       placed.push({ lat: point.latitude, lon: point.longitude });
     }
     return result;
@@ -250,13 +227,22 @@ export function FootprintMap({ points }: FootprintMapProps) {
         </div>
 
         {mapMode === "real" ? (
-          <button
-            className={`footprint-route-toggle${showRoutes ? " is-active" : ""}`}
-            onClick={() => setShowRoutes((prev) => !prev)}
-            type="button"
-          >
-            {showRoutes ? "巡礼航线：开" : "巡礼航线：关"}
-          </button>
+          <div style={{ display: "flex", gap: "6px", alignItems: "center" }}>
+            <button
+              className="footprint-route-toggle"
+              onClick={() => setMapStyle((prev) => (prev === "transit" ? "minimal" : "transit"))}
+              type="button"
+            >
+              {mapStyle === "transit" ? "底图：电车路线" : "底图：极简灰"}
+            </button>
+            <button
+              className={`footprint-route-toggle${showRoutes ? " is-active" : ""}`}
+              onClick={() => setShowRoutes((prev) => !prev)}
+              type="button"
+            >
+              {showRoutes ? "巡礼航线：开" : "巡礼航线：关"}
+            </button>
+          </div>
         ) : null}
       </div>
 
@@ -264,37 +250,50 @@ export function FootprintMap({ points }: FootprintMapProps) {
         <MapContainer
           attributionControl
           center={DEFAULT_CENTER}
-          className="footprint-map footprint-map--canvas"
+          className={`footprint-map ${mapStyle === "transit" ? "footprint-map--transit" : "footprint-map--canvas"}`}
           minZoom={2}
-          maxZoom={16}
+          maxZoom={mapStyle === "transit" ? 19 : 16}
           scrollWheelZoom
           zoom={DEFAULT_ZOOM}
         >
-          {/* Esri Minimalist Editorial Canvas (Native Light Gray / Dark Gray, global, zero API key) */}
-          <TileLayer
-            attribution="Tiles &copy; Esri"
-            key={isNight ? "esri-dark-base" : "esri-light-base"}
-            maxZoom={16}
-            minZoom={2}
-            url={
-              isNight
-                ? "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}"
-                : "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}"
-            }
-            zIndex={1}
-          />
-          <TileLayer
-            key={isNight ? "esri-dark-ref" : "esri-light-ref"}
-            maxZoom={16}
-            minZoom={2}
-            opacity={isNight ? 0.85 : 0.92}
-            url={
-              isNight
-                ? "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}"
-                : "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}"
-            }
-            zIndex={2}
-          />
+          {mapStyle === "transit" ? (
+            <TileLayer
+              attribution="&copy; Google Maps"
+              key="google-ja-transit"
+              maxZoom={19}
+              minZoom={2}
+              subdomains={["mt0", "mt1", "mt2", "mt3"]}
+              url="https://{s}.google.com/vt/lyrs=m,transit&x={x}&y={y}&z={z}&hl=ja&scale=2"
+              zIndex={1}
+            />
+          ) : (
+            <>
+              <TileLayer
+                attribution="Tiles &copy; Esri"
+                key={isNight ? "esri-dark-base" : "esri-light-base"}
+                maxZoom={16}
+                minZoom={2}
+                url={
+                  isNight
+                    ? "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}"
+                    : "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}"
+                }
+                zIndex={1}
+              />
+              <TileLayer
+                key={isNight ? "esri-dark-ref" : "esri-light-ref"}
+                maxZoom={16}
+                minZoom={2}
+                opacity={isNight ? 0.85 : 0.92}
+                url={
+                  isNight
+                    ? "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}"
+                    : "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}"
+                }
+                zIndex={2}
+              />
+            </>
+          )}
           <FitFootprintBounds points={points} />
           {showRoutes && routePositions.length >= 2 ? (
             <Polyline
@@ -356,8 +355,12 @@ export function FootprintMap({ points }: FootprintMapProps) {
                       <span>地标图标</span>
                       <div className="footprint-icon-picker-row">
                         {PRESET_MAP_ICONS.map((emoji) => {
-                          const venueKey = point.venueName || point.eventId;
-                          const active = (venueIcons[venueKey] || "") === emoji;
+                          const venueKey = point.venueId || point.venueName || point.eventId;
+                          const currentIcon =
+                            (point.venueId ? venueIcons[point.venueId] : undefined) ||
+                            (point.venueName ? venueIcons[point.venueName] : undefined) ||
+                            "";
+                          const active = currentIcon === emoji;
                           return (
                             <button
                               className={`footprint-icon-chip${active ? " is-active" : ""}`}
