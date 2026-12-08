@@ -362,9 +362,53 @@ function extractVenueName(html, linesText) {
   return raw.slice(0, 60);
 }
 
-async function fetchJinaMarkdown(url) {
+async function decodeHtmlResponse(response) {
+  const buf = await response.arrayBuffer();
+  const contentType = response.headers.get("content-type") || "";
+  const headerCharset = contentType.match(/charset=([^;\s]+)/i)?.[1]?.trim().toLowerCase() || "";
+
+  let charset = headerCharset;
+  if (!charset) {
+    // Peek first 2KB as ASCII/Latin-1 to read <meta charset=...>
+    const headLatin = new TextDecoder("latin1").decode(buf.slice(0, 2048));
+    const metaCharset =
+      headLatin.match(/<meta[^>]+charset=["']?\s*([a-zA-Z0-9._-]+)/i)?.[1]?.trim().toLowerCase() || "";
+    charset = metaCharset;
+  }
+
+  let normalized = "utf-8";
+  if (/shift[_-]?jis|sjis|x-sjis|windows-31j|ms932/.test(charset)) {
+    normalized = "shift_jis";
+  } else if (/euc[_-]?jp/.test(charset)) {
+    normalized = "euc-jp";
+  }
+
+  try {
+    return new TextDecoder(normalized, { fatal: false }).decode(buf).slice(0, 350000);
+  } catch {
+    return new TextDecoder("utf-8", { fatal: false }).decode(buf).slice(0, 350000);
+  }
+}
+
+function isAntiBotBlockPage(text) {
+  if (!text) return true;
+  const trimmed = text.trim();
+  if (trimmed.length < 40) return true;
+  if (
+    trimmed.length < 1800 &&
+    /(Just a moment\.\.\.|Access Denied|Attention Required!|Cloudflare|Checking your browser|403 Forbidden|Enable JavaScript and cookies to continue|Pardon Our Interruption)/i.test(
+      trimmed,
+    )
+  ) {
+    return true;
+  }
+  return false;
+}
+
+async function fetchJinaMarkdown(url, timeoutMs = 3200) {
+  if (timeoutMs < 600) return "";
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 7000);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const r = await fetch(`https://r.jina.ai/${url}`, {
       signal: controller.signal,
@@ -374,7 +418,8 @@ async function fetchJinaMarkdown(url) {
       },
     });
     if (!r.ok) return "";
-    return (await r.text()).slice(0, 24000);
+    const md = (await r.text()).slice(0, 24000);
+    return isAntiBotBlockPage(md) ? "" : md;
   } catch {
     return "";
   } finally {
@@ -479,12 +524,13 @@ function buildGeminiContext(rawText, maxChars = 18000) {
   return chunks.join("\n...\n");
 }
 
-async function extractWithGemini(url, pageText) {
+async function extractWithGemini(url, pageText, timeoutMs = 4800) {
   const apiKey = (process.env.GEMINI_API_KEY || process.env.GOOGLE_AI_API_KEY || "").trim();
   if (!apiKey) return { result: null, status: "no-key", model: "" };
+  if (timeoutMs < 900) return { result: null, status: "budget-skip", model: "" };
 
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 8500);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const focusedContent = buildGeminiContext(pageText, 18000);
     const prompt = `You are a Japanese live concert & stage-play (舞台・ミュージカル) event data extractor.
@@ -575,12 +621,12 @@ ${focusedContent}`;
   }
 }
 
-async function resolveVenueWithGooglePlaces(venueName, city) {
+async function resolveVenueWithGooglePlaces(venueName, city, timeoutMs = 2200) {
   const apiKey = process.env.GOOGLE_PLACES_API_KEY || process.env.GOOGLE_MAPS_API_KEY;
-  if (!apiKey || !venueName || venueName.length < 2) return null;
+  if (!apiKey || !venueName || venueName.length < 2 || timeoutMs < 400) return null;
 
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 4500);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const query = city ? `${venueName} ${city}` : venueName;
     const res = await fetch("https://places.googleapis.com/v1/places:searchText", {
@@ -643,9 +689,13 @@ export default async function handler(req, res) {
     return res.status(400).json({ error: "Missing url parameter" });
   }
 
+  const sanitizedRawUrl = rawUrl
+    .trim()
+    .replace(/[】」』）)>、。.,;!?]+$/g, "");
+
   let parsedUrl;
   try {
-    parsedUrl = new URL(rawUrl.trim());
+    parsedUrl = new URL(sanitizedRawUrl);
   } catch {
     return res.status(400).json({ error: "Invalid URL format" });
   }
@@ -658,8 +708,12 @@ export default async function handler(req, res) {
     return res.status(403).json({ error: "Blocked target host" });
   }
 
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 9000);
+  // Strict 8.8s budget so Vercel Hobby 10s limit never returns 504 FUNCTION_INVOCATION_TIMEOUT
+  const startedAt = Date.now();
+  const remainingMs = () => Math.max(0, 8800 - (Date.now() - startedAt));
+
+  const upstreamController = new AbortController();
+  const upstreamTimeout = setTimeout(() => upstreamController.abort(), 3800);
 
   try {
     let finalUrl = parsedUrl.toString();
@@ -669,7 +723,7 @@ export default async function handler(req, res) {
       const upstream = await fetch(finalUrl, {
         method: "GET",
         redirect: "follow",
-        signal: controller.signal,
+        signal: upstreamController.signal,
         headers: {
           "User-Agent":
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
@@ -679,10 +733,15 @@ export default async function handler(req, res) {
       });
       if (upstream.ok) {
         finalUrl = upstream.url || finalUrl;
-        html = (await upstream.text()).slice(0, 350000);
+        const decoded = await decodeHtmlResponse(upstream);
+        if (!isAntiBotBlockPage(htmlToStructuredLines(decoded))) {
+          html = decoded;
+        }
       }
     } catch {
       // will fall back to Jina Reader below
+    } finally {
+      clearTimeout(upstreamTimeout);
     }
 
     const structuredFromHtml = html ? htmlToStructuredLines(html) : "";
@@ -702,8 +761,8 @@ export default async function handler(req, res) {
       heuristicDates.length === 0 ||
       (!heuristicTimes.startTime && !heuristicVenue);
 
-    if (needsSpaRender) {
-      const jinaMd = await fetchJinaMarkdown(finalUrl);
+    if (needsSpaRender && remainingMs() > 3400) {
+      const jinaMd = await fetchJinaMarkdown(finalUrl, Math.min(3200, remainingMs() - 2800));
       if (jinaMd.length > 150) {
         combinedText = `${jinaMd}\n\n${structuredFromHtml}`.trim();
         if (heuristicDates.length === 0) heuristicDates = extractPerformanceDates(jinaMd);
@@ -721,7 +780,9 @@ export default async function handler(req, res) {
 
     // Optional Gemini Flash AI structured extraction (auto-activates when GEMINI_API_KEY is set)
     const aiExtraction =
-      combinedText.length > 60 ? await extractWithGemini(finalUrl, combinedText) : { result: null, status: "short-text" };
+      combinedText.length > 60
+        ? await extractWithGemini(finalUrl, combinedText, Math.min(4800, remainingMs() - 1000))
+        : { result: null, status: "short-text", model: "" };
     const aiResult = aiExtraction.result;
 
     // Trust Gemini dates exclusively when present so dirty heuristic/news/lottery dates never pollute the result
@@ -742,7 +803,9 @@ export default async function handler(req, res) {
     const rawCity = aiResult?.city || ld?.city || "";
 
     // Enrich extracted venue with Google Places exact coordinates + Japanese name
-    const geoVenue = rawVenueName ? await resolveVenueWithGooglePlaces(rawVenueName, rawCity) : null;
+    const geoVenue = rawVenueName
+      ? await resolveVenueWithGooglePlaces(rawVenueName, rawCity, Math.min(2200, remainingMs() - 200))
+      : null;
 
     const parsed = {
       title: aiResult?.title || ld?.title || ogTitle || "",
@@ -759,6 +822,7 @@ export default async function handler(req, res) {
       parserMode: aiResult ? "gemini" : needsSpaRender ? "spa-structured" : "structured",
       aiStatus: aiExtraction.status,
       aiModel: aiExtraction.model || "",
+      blockedBySite: combinedText.length < 60,
     };
 
     return res.status(200).json({
@@ -770,6 +834,6 @@ export default async function handler(req, res) {
     const message = err instanceof Error ? err.message : "Failed to fetch target page";
     return res.status(502).json({ error: message });
   } finally {
-    clearTimeout(timeout);
+    clearTimeout(upstreamTimeout);
   }
 }

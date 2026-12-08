@@ -100,6 +100,7 @@ export async function importJapanEventFromInput(
         city?: string;
         latitude?: number | null;
         longitude?: number | null;
+        aiStatus?: string;
       };
       error?: string;
     };
@@ -125,13 +126,18 @@ export async function importJapanEventFromInput(
         };
 
     const sp = payload.parsed;
+    const trustServerDates = sp?.aiStatus === "ok";
     draft = sp
       ? {
           ...fallbackDraft,
           title: sp.title || fallbackDraft.title,
           artist: sp.artist || fallbackDraft.artist,
-          date: sp.date || fallbackDraft.date,
-          candidateDates: sp.candidateDates?.length ? sp.candidateDates : fallbackDraft.candidateDates,
+          date: sp.date || (trustServerDates ? "" : fallbackDraft.date),
+          candidateDates: sp.candidateDates?.length
+            ? sp.candidateDates
+            : trustServerDates
+              ? []
+              : fallbackDraft.candidateDates,
           doorsOpenTime: sp.doorsOpenTime || fallbackDraft.doorsOpenTime,
           startTime: sp.startTime || fallbackDraft.startTime,
           venueName: sp.venueName || fallbackDraft.venueName,
