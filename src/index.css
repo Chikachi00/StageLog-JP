@@ -1490,7 +1490,7 @@ textarea:focus {
 .app-shell[data-theme="night"] .auth-panel,
 .app-shell[data-theme="night"] .profile-panel,
 .app-shell[data-theme="night"] .backup-panel {
-  background: rgba(16, 24, 39, 0.94);
+  background: var(--surface);
 }
 
 .app-shell[data-theme="night"] input,
@@ -1505,7 +1505,7 @@ textarea:focus {
 .app-shell[data-theme="night"] .analytics-card,
 .app-shell[data-theme="night"] .distribution-card,
 .app-shell[data-theme="night"] .ranking-list article {
-  background: #111d2f;
+  background: var(--surface-subtle);
   color: var(--ink);
 }
 
@@ -1522,7 +1522,7 @@ textarea:focus {
 .app-shell[data-theme="night"] .mobile-drawer__panel,
 .app-shell[data-theme="night"] .mobile-drawer__section,
 .app-shell[data-theme="night"] .mobile-bottom-nav {
-  background: #111d2f;
+  background: var(--surface);
 }
 
 .header-controls {
@@ -4455,16 +4455,14 @@ textarea:focus {
 }
 
 .app-shell[data-theme="night"] .site-header {
-  background:
-    linear-gradient(135deg, rgba(16, 24, 39, 0.9), rgba(16, 24, 39, 0.72)),
-    radial-gradient(circle at 0 0, var(--accent-soft), transparent 18rem);
+  background: rgba(13, 13, 15, 0.86);
 }
 
 .app-shell[data-theme="night"] .ticket-card::before,
 .app-shell[data-theme="night"] .ticket-card::after,
 .app-shell[data-theme="night"] .ticket-wall-card__stub::before,
 .app-shell[data-theme="night"] .ticket-wall-card__stub::after {
-  background: #07101f;
+  background: var(--canvas);
 }
 
 .app-shell[data-theme="night"] .ticket-card__barcode,
