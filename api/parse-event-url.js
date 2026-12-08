@@ -405,17 +405,27 @@ ${pageText.slice(0, 12000)}`;
     let modelName = cachedGeminiModel || "gemini-flash-latest";
     let res = await callGeminiModel(apiKey, modelName, prompt, controller.signal, true);
 
-    if (res.status === 404) {
-      const discovered = await discoverFlashModel(apiKey, controller.signal);
-      if (discovered && discovered !== modelName) {
-        modelName = discovered;
-        cachedGeminiModel = discovered;
-        res = await callGeminiModel(apiKey, modelName, prompt, controller.signal, true);
+    if (res.status === 400) {
+      res = await callGeminiModel(apiKey, modelName, prompt, controller.signal, false);
+    }
+
+    if ((res.status === 404 || res.status === 429 || res.status === 503) && modelName !== "gemini-flash-lite-latest") {
+      modelName = "gemini-flash-lite-latest";
+      res = await callGeminiModel(apiKey, modelName, prompt, controller.signal, true);
+      if (res.status === 400) {
+        res = await callGeminiModel(apiKey, modelName, prompt, controller.signal, false);
       }
     }
 
-    if (res.status === 400) {
-      res = await callGeminiModel(apiKey, modelName, prompt, controller.signal, false);
+    if (res.status === 404 || res.status === 429 || res.status === 503) {
+      const discovered = await discoverFlashModel(apiKey, controller.signal);
+      if (discovered && discovered !== modelName) {
+        modelName = discovered;
+        res = await callGeminiModel(apiKey, modelName, prompt, controller.signal, true);
+        if (res.status === 400) {
+          res = await callGeminiModel(apiKey, modelName, prompt, controller.signal, false);
+        }
+      }
     }
 
     if (!res.ok) return { result: null, status: `http-${res.status}`, model: modelName };
