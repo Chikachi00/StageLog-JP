@@ -1,5 +1,4 @@
-import { CalendarPlus, CloudSun, Copy, MapPinned, Pencil, Trash2 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { CalendarPlus, CloudSun, Copy, Image as ImageIcon, Pencil, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { venues } from "../data/venues";
 import type { EventRecord } from "../types/event";
@@ -8,7 +7,6 @@ import { downloadEventIcs } from "../utils/calendarExport";
 import { formatDate, formatEventTimeLabel } from "../utils/dateUtils";
 import { isCustomVenueId, resolveVenueCoordinates } from "../utils/venueSearchUtils";
 import { weatherCodeToKey } from "../utils/weatherUtils";
-import { BarcodeDecoration } from "./BarcodeDecoration";
 
 interface TicketCardProps {
   event: EventRecord;
@@ -24,7 +22,6 @@ interface TicketCardProps {
 }
 
 const compactSeat = (event: EventRecord) => {
-  // Kept for fallback in places where translation is not available.
   const seat = event.seat ?? {};
   const parts = [
     seat.gate ? `Gate ${seat.gate}` : "",
@@ -37,44 +34,20 @@ const compactSeat = (event: EventRecord) => {
   return parts.length > 0 ? parts.join(" / ") : "Seat not recorded";
 };
 
-function TicketCover({ imageUrl, title }: { imageUrl?: string; title: string }) {
-  const { t } = useTranslation();
-  const [hasError, setHasError] = useState(false);
-
-  useEffect(() => {
-    setHasError(false);
-  }, [imageUrl]);
-
-  if (!imageUrl || hasError) {
-    return null;
-  }
-
-  return (
-    <img
-      className="ticket-card__cover"
-      src={imageUrl}
-      alt={t("ticketCard.coverAlt", { title })}
-      onError={() => setHasError(true)}
-    />
-  );
-}
-
 export function TicketCard({
   event,
   customVenues = [],
   isFetchingWeather,
   weatherError,
-  hasSeatMap,
   onEdit,
   onDuplicate,
   onDelete,
   onFetchWeather,
-  onViewVenueMap,
 }: TicketCardProps) {
   const { t } = useTranslation();
   const seat = event.seat ?? {};
   const notesPreview =
-    event.notes.length > 110 ? `${event.notes.slice(0, 110).trim()}...` : event.notes;
+    event.notes.length > 96 ? `${event.notes.slice(0, 96).trim()}…` : event.notes;
   const seatParts = [
     seat.gate ? t("seat.gatePrefix", { value: seat.gate }) : "",
     seat.level,
@@ -95,95 +68,112 @@ export function TicketCard({
     start: t("eventTime.start"),
   });
   const weatherSummary = event.weather
-    ? `${event.weather.temperature.toFixed(1)}°C · ${t(weatherCodeToKey(event.weather.weatherCode))} ${event.weather.precipitation.toFixed(1)}mm · ${t("weather.wind")} ${event.weather.windSpeed.toFixed(1)}km/h`
+    ? `${event.weather.temperature.toFixed(1)}°C · ${t(weatherCodeToKey(event.weather.weatherCode))}`
     : "";
 
   const transitionName = `ticket-${event.id.replace(/[^a-zA-Z0-9_-]/g, "")}`;
 
   return (
-    <article className="ticket-card" style={{ viewTransitionName: transitionName }}>
-      <div className="ticket-card__accent" aria-hidden="true" />
-      <div className="ticket-card__main">
-        <div className="ticket-card__topline">
-          <span className="ticket-card__category">{event.ticketType || t("ticketCard.liveArchive")}</span>
-          <span>{`${formatDate(event.date)}${timeLabel ? ` · ${timeLabel}` : ""}`}</span>
-        </div>
-        <TicketCover imageUrl={event.imageUrl} title={event.title} />
-        <h3>{event.title}</h3>
-        <p className="ticket-card__artist">{event.artist}</p>
-
-        <div className="ticket-card__details">
-          <div>
-            <span>{t("ticketCard.venue")}</span>
-            <strong>{event.venueName}</strong>
-            <small>
-              {event.city}, {event.country}
-            </small>
+    <article
+      className="ticket-card ticket-card--v2"
+      style={{ viewTransitionName: transitionName }}
+    >
+      <div className="ticket-v2__body" onClick={() => onEdit(event)}>
+        <div className="ticket-v2__topline">
+          <span className="ticket-v2__pill">{event.ticketType || t("ticketCard.liveArchive")}</span>
+          <div className="ticket-v2__date-meta">
+            {event.imageUrl ? (
+              <span className="ticket-v2__photo-dot" title={t("eventForm.image")}>
+                <ImageIcon size={13} aria-hidden="true" />
+              </span>
+            ) : null}
+            <span className="tabular-nums">{formatDate(event.date)}</span>
           </div>
-          <div>
-            <span>{t("ticketCard.seat")}</span>
-            <strong>{seatLabel || compactSeat(event)}</strong>
-            {seat.sectionLabel ? (
-              <small>
-                {t("seatMap.section")}: {seat.sectionLabel}
+        </div>
+
+        <h3 className="ticket-v2__title">{event.title}</h3>
+        <p className="ticket-v2__artist">{event.artist}</p>
+
+        <div className="ticket-v2__meta-grid">
+          <div className="ticket-v2__meta-col">
+            <span className="ticket-v2__meta-label">{t("ticketCard.venue")}</span>
+            <strong className="ticket-v2__meta-val">{event.venueName}</strong>
+            {event.city ? (
+              <small className="ticket-v2__meta-sub">
+                {event.city}, {event.country}
               </small>
             ) : null}
           </div>
+          <div className="ticket-v2__meta-col">
+            <span className="ticket-v2__meta-label">{t("ticketCard.seat")}</span>
+            <strong className="ticket-v2__meta-val">{seatLabel || compactSeat(event)}</strong>
+          </div>
         </div>
 
-        {event.weather ? (
-          <p className="weather-pill">{weatherSummary}</p>
-        ) : (
-          <p className="weather-pill weather-pill--empty">{t("ticketCard.noWeather")}</p>
-        )}
-
-        {notesPreview ? <p className="ticket-card__notes">{notesPreview}</p> : null}
-        {hasSeatMap && typeof seat.x === "number" && typeof seat.y === "number" ? (
-          <div className="seat-saved-pill">
-            <MapPinned size={16} aria-hidden="true" />
-            <span>{t("seatMap.positionSaved")}</span>
-            {onViewVenueMap ? (
-              <button type="button" onClick={() => onViewVenueMap(event.venueId)}>
-                {t("seatMap.viewOnMap")}
-              </button>
-            ) : null}
-          </div>
-        ) : null}
+        {notesPreview ? <p className="ticket-v2__notes">{notesPreview}</p> : null}
         {weatherError ? <p className="ticket-card__error">{weatherError}</p> : null}
-        {customVenueLacksCoordinates && !weatherError ? (
-          <p className="ticket-card__error">{t("weather.customVenueMissingCoordinates")}</p>
-        ) : null}
       </div>
 
-      <div className="ticket-card__stub">
-        <BarcodeDecoration label={event.id.slice(0, 8).toUpperCase()} />
-        <div className="ticket-card__actions">
-          <button className="icon-button" type="button" onClick={() => onEdit(event)}>
-            <Pencil size={16} aria-hidden="true" />
-            {t("common.edit")}
-          </button>
-          {onDuplicate ? (
-            <button className="icon-button" type="button" onClick={() => onDuplicate(event)}>
-              <Copy size={16} aria-hidden="true" />
-              {t("ticketCard.duplicate", { defaultValue: "复制场次" })}
-            </button>
-          ) : null}
-          <button className="icon-button" type="button" onClick={() => downloadEventIcs(event)}>
-            <CalendarPlus size={16} aria-hidden="true" />
-            {t("ticketCard.addToCalendar", { defaultValue: "加入日历" })}
-          </button>
-          <button className="icon-button" type="button" onClick={() => onDelete(event.id)}>
-            <Trash2 size={16} aria-hidden="true" />
-            {t("common.delete")}
-          </button>
+      <div className="ticket-v2__perforation" aria-hidden="true" />
+
+      <div className="ticket-v2__footer">
+        <div className="ticket-v2__footer-info tabular-nums">
+          {timeLabel ? <span className="ticket-v2__time">{timeLabel}</span> : null}
+          {weatherSummary ? (
+            <span className="ticket-v2__weather">{weatherSummary}</span>
+          ) : (
+            <span className="ticket-v2__code">#{event.id.slice(0, 6).toUpperCase()}</span>
+          )}
+        </div>
+
+        <div className="ticket-v2__actions">
           <button
-            className="icon-button icon-button--weather"
+            className="ticket-v2__icon-btn"
             type="button"
             disabled={isFetchingWeather || customVenueLacksCoordinates}
+            title={isFetchingWeather ? t("ticketCard.fetching") : t("ticketCard.fetchWeather")}
+            aria-label={t("ticketCard.fetchWeather")}
             onClick={() => onFetchWeather(event)}
           >
             <CloudSun size={16} aria-hidden="true" />
-            {isFetchingWeather ? t("ticketCard.fetching") : t("ticketCard.fetchWeather")}
+          </button>
+          <button
+            className="ticket-v2__icon-btn"
+            type="button"
+            title={t("ticketCard.addToCalendar", { defaultValue: "导出日历 (.ics)" })}
+            aria-label={t("ticketCard.addToCalendar", { defaultValue: "导出日历 (.ics)" })}
+            onClick={() => downloadEventIcs(event)}
+          >
+            <CalendarPlus size={16} aria-hidden="true" />
+          </button>
+          {onDuplicate ? (
+            <button
+              className="ticket-v2__icon-btn"
+              type="button"
+              title={t("ticketCard.duplicate", { defaultValue: "复制场次" })}
+              aria-label={t("ticketCard.duplicate", { defaultValue: "复制场次" })}
+              onClick={() => onDuplicate(event)}
+            >
+              <Copy size={15} aria-hidden="true" />
+            </button>
+          ) : null}
+          <button
+            className="ticket-v2__icon-btn"
+            type="button"
+            title={t("common.edit")}
+            aria-label={t("common.edit")}
+            onClick={() => onEdit(event)}
+          >
+            <Pencil size={15} aria-hidden="true" />
+          </button>
+          <button
+            className="ticket-v2__icon-btn ticket-v2__icon-btn--danger"
+            type="button"
+            title={t("common.delete")}
+            aria-label={t("common.delete")}
+            onClick={() => onDelete(event.id)}
+          >
+            <Trash2 size={15} aria-hidden="true" />
           </button>
         </div>
       </div>

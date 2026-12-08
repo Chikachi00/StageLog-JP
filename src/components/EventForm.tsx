@@ -8,7 +8,6 @@ import type { CustomVenueInput } from "../services/customVenueService";
 import type { EventFormPreset, EventFormValues, EventRecord, SeatInfo, Venue } from "../types/event";
 import type { CustomVenue } from "../types/venue";
 import type { VenueValue } from "../utils/venueSearchUtils";
-import { SeatPicker } from "./SeatPicker";
 import { VenueCombobox } from "./VenueCombobox";
 
 interface EventFormProps {
@@ -238,14 +237,6 @@ export function EventForm({
         ...current.seat,
         [field]: value,
       },
-    }));
-  };
-
-  const updateSeatInfo = (seat: SeatInfo) => {
-    setIsDirty(true);
-    setValues((current) => ({
-      ...current,
-      seat,
     }));
   };
 
@@ -494,12 +485,10 @@ export function EventForm({
           <span className="eyebrow">{editingEvent ? t("eventForm.editing") : t("eventForm.newRecord")}</span>
           <h2 id="event-form-title">{editingEvent ? t("eventForm.edit") : t("eventForm.add")}</h2>
         </div>
-        {editingEvent ? (
-          <button className="ghost-button" type="button" onClick={handleCancelEditing}>
-            <X size={16} aria-hidden="true" />
-            {t("eventForm.cancelEditing")}
-          </button>
-        ) : null}
+        <button className="ghost-button" type="button" onClick={handleCancelEditing}>
+          <X size={16} aria-hidden="true" />
+          {editingEvent ? t("eventForm.cancelEditing") : t("common.cancel", { defaultValue: "关闭" })}
+        </button>
       </div>
 
       {hasAutoRestoredDraft ? (
@@ -638,12 +627,6 @@ export function EventForm({
             <input value={values.seat.number} onChange={(event) => updateSeat("number", event.target.value)} />
           </label>
         </fieldset>
-
-        {selectedVenue?.supportedSeatMap ? (
-          <SeatPicker venue={selectedVenue} seat={values.seat} onChange={updateSeatInfo} />
-        ) : selectedVenue || values.venueName ? (
-          <p className="draft-status event-form__wide">{t("venueSearch.seatMapBuiltInOnly")}</p>
-        ) : null}
 
         <div className="image-upload">
           <label>

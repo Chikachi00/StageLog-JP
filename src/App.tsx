@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { BarChart3, CalendarDays, Clock3, LineChart, Map, MapPinned, Sparkles } from "lucide-react";
+import { BarChart3, CalendarDays, Clock3, LineChart, Map, MapPinned, Plus, Sparkles } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { EventList } from "./components/EventList";
 import { FilterBar } from "./components/FilterBar";
@@ -2004,37 +2004,45 @@ function App() {
           </Suspense>
         ) : null}
 
-        <div className="view-stage" key={activeView} data-nav-dir={navDirection}>
-          {activeView === "events" ? (
+        <div className="view-stage" key={activeView === "add" ? "events" : activeView} data-nav-dir={navDirection}>
+          {activeView === "events" || activeView === "add" ? (
             <>
-              <section className="hero-panel">
-                <div className="hero-panel__copy">
-                  <span className="eyebrow">{t("app.heroEyebrow")}</span>
-                  <h2>{t("app.heroTitle")}</h2>
-                  <p className="hero-panel__description">{t("app.heroDescription")}</p>
+              <section className="workspace-header">
+                <div className="workspace-header__left">
+                  <h2 className="workspace-header__title">{t("nav.events")}</h2>
+                  <div className="workspace-header__kpis tabular-nums" aria-label={t("events.savedRecords")}>
+                    <span className="workspace-kpi">
+                      <strong>{heroSummary.total}</strong>
+                      <span>{t("app.statTotal")}</span>
+                    </span>
+                    <span className="workspace-kpi__dot" aria-hidden="true">·</span>
+                    <span className="workspace-kpi">
+                      <strong>{heroSummary.thisYear}</strong>
+                      <span>{t("app.statThisYear")}</span>
+                    </span>
+                    <span className="workspace-kpi__dot" aria-hidden="true">·</span>
+                    <span className="workspace-kpi">
+                      <strong>{heroSummary.venues}</strong>
+                      <span>{t("app.statVenues")}</span>
+                    </span>
+                  </div>
                 </div>
-                <div className="hero-panel__aside">
-                  <dl className="hero-metrics" aria-label={t("events.savedRecords")}>
-                    <div className="hero-metrics__item">
-                      <dt>{t("app.statTotal")}</dt>
-                      <dd className="tabular-nums">{heroSummary.total}</dd>
-                    </div>
-                    <div className="hero-metrics__item">
-                      <dt>{t("app.statThisYear")}</dt>
-                      <dd className="tabular-nums">{heroSummary.thisYear}</dd>
-                    </div>
-                    <div className="hero-metrics__item">
-                      <dt>{t("app.statVenues")}</dt>
-                      <dd className="tabular-nums">{heroSummary.venues}</dd>
-                    </div>
-                  </dl>
+                <div className="workspace-header__actions">
                   <button
-                    className="primary-button share-poster-cta"
+                    className="ghost-button workspace-header__btn"
                     type="button"
                     onClick={() => setIsSharePosterOpen(true)}
                   >
                     <Sparkles size={15} aria-hidden="true" />
                     {t("sharePoster.cta")}
+                  </button>
+                  <button
+                    className="primary-button workspace-header__btn"
+                    type="button"
+                    onClick={() => handleNavigate("add")}
+                  >
+                    <Plus size={15} aria-hidden="true" />
+                    {t("nav.add")}
                   </button>
                 </div>
               </section>
@@ -2178,51 +2186,64 @@ function App() {
             </Suspense>
           ) : null}
 
-          {isEditingEventLoading ? (
-            <ViewSkeleton variant="form" label={t("auth.loadingCloudEvents")} />
-          ) : null}
-
-          {isEditingEventMissing ? (
-            <section className="empty-state">
-              <h2>{t("eventForm.notFound")}</h2>
-            </section>
-          ) : null}
-
-          {activeView === "add" && !isEditingEventLoading && !isEditingEventMissing ? (
-            <div ref={eventFormRef} className="event-form-anchor">
-              <Suspense fallback={<ViewSkeleton variant="form" label={t("nav.add")} />}>
-                <EventForm
-                  customVenues={customVenues}
-                  draftKeyOverride={
-                    eventSourceTicketId ? getEventFromTicketDraftKey(eventSourceTicketId) : undefined
-                  }
-                  editingEvent={currentEditingEvent}
-                  eventPreset={eventFormPreset}
-                  events={events}
-                  focusRequestId={eventFormFocusRequestId}
-                  initialFocus={eventSourceTicketId ? "title" : null}
-                  isSaving={isSavingEvent}
-                  useCloudImages={isCloudMode}
-                  venues={venues}
-                  onCreateCustomVenue={handleCreateCustomVenue}
-                  onCancelEditing={() => {
-                    if (eventFormSession?.mode === "edit") {
-                      clearDraft(getEventDraftKey(eventFormSession.editingEventId));
-                    } else {
-                      clearDraft(getEventDraftKey());
-                    }
-                    if (eventSourceTicketId) {
-                      clearDraft(getEventFromTicketDraftKey(eventSourceTicketId));
-                    }
-                    setEditingEvent(null);
-                    setEditingEventId(null);
-                    setEventFormPreset(null);
-                    setEventFormSession(null);
-                    setActiveView("events");
-                  }}
-                  onSave={handleSaveEvent}
-                />
-              </Suspense>
+          {activeView === "add" ? (
+            <div
+              className="slide-over-backdrop"
+              role="dialog"
+              aria-modal="true"
+              onClick={(event) => {
+                if (event.target === event.currentTarget) {
+                  setEditingEvent(null);
+                  setEditingEventId(null);
+                  setEventFormPreset(null);
+                  setEventFormSession(null);
+                  setActiveView("events");
+                }
+              }}
+            >
+              <div ref={eventFormRef} className="slide-over-panel event-form-anchor">
+                {isEditingEventLoading ? (
+                  <ViewSkeleton variant="form" label={t("auth.loadingCloudEvents")} />
+                ) : isEditingEventMissing ? (
+                  <section className="empty-state">
+                    <h2>{t("eventForm.notFound")}</h2>
+                  </section>
+                ) : (
+                  <Suspense fallback={<ViewSkeleton variant="form" label={t("nav.add")} />}>
+                    <EventForm
+                      customVenues={customVenues}
+                      draftKeyOverride={
+                        eventSourceTicketId ? getEventFromTicketDraftKey(eventSourceTicketId) : undefined
+                      }
+                      editingEvent={currentEditingEvent}
+                      eventPreset={eventFormPreset}
+                      events={events}
+                      focusRequestId={eventFormFocusRequestId}
+                      initialFocus={eventSourceTicketId ? "title" : null}
+                      isSaving={isSavingEvent}
+                      useCloudImages={isCloudMode}
+                      venues={venues}
+                      onCreateCustomVenue={handleCreateCustomVenue}
+                      onCancelEditing={() => {
+                        if (eventFormSession?.mode === "edit") {
+                          clearDraft(getEventDraftKey(eventFormSession.editingEventId));
+                        } else {
+                          clearDraft(getEventDraftKey());
+                        }
+                        if (eventSourceTicketId) {
+                          clearDraft(getEventFromTicketDraftKey(eventSourceTicketId));
+                        }
+                        setEditingEvent(null);
+                        setEditingEventId(null);
+                        setEventFormPreset(null);
+                        setEventFormSession(null);
+                        setActiveView("events");
+                      }}
+                      onSave={handleSaveEvent}
+                    />
+                  </Suspense>
+                )}
+              </div>
             </div>
           ) : null}
         </div>
