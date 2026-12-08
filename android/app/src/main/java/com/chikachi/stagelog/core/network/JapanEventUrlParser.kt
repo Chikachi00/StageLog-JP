@@ -3,7 +3,9 @@ package com.chikachi.stagelog.core.network
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.request.header
+import io.ktor.client.request.parameter
 import io.ktor.client.statement.bodyAsText
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -25,9 +27,34 @@ data class ImportedEventDraft(
     val candidateDates: List<String> = emptyList(),
     val doorsOpenTime: String,
     val startTime: String,
+    val venueId: String = "",
     val venueName: String,
     val city: String,
+    val latitude: Double? = null,
+    val longitude: Double? = null,
     val notes: String,
+)
+
+@Serializable
+private data class ServerParseResponse(
+    val url: String = "",
+    val parsed: ServerParsedEvent? = null,
+)
+
+@Serializable
+private data class ServerParsedEvent(
+    val title: String = "",
+    val artist: String = "",
+    val date: String = "",
+    val candidateDates: List<String> = emptyList(),
+    val doorsOpenTime: String = "",
+    val startTime: String = "",
+    val venueId: String = "",
+    val venueName: String = "",
+    val city: String = "",
+    val latitude: Double? = null,
+    val longitude: Double? = null,
+    val parserMode: String = "",
 )
 
 data class ClipboardEventCandidate(
@@ -52,12 +79,42 @@ class JapanEventUrlParser @Inject constructor(
         if (url == null) {
             return@runCatching parsePlainText(trimmed)
         }
+        val sourceSite = detectSourceSite(url)
+
+        // 1) Primary: StageLog Vercel smart parser (SPA Jina rendering + structured/Gemini AI + Google Places geo)
+        val serverParsed = runCatching {
+            val raw = httpClient.get("https://stage-log-jp.vercel.app/api/parse-event-url") {
+                parameter("url", url)
+            }.bodyAsText()
+            json.decodeFromString<ServerParseResponse>(raw)
+        }.getOrNull()
+
+        val sp = serverParsed?.parsed
+        if (sp != null && (sp.title.isNotBlank() || sp.venueName.isNotBlank() || sp.date.isNotBlank())) {
+            val resolvedUrl = serverParsed.url.ifBlank { url }
+            return@runCatching ImportedEventDraft(
+                sourceUrl = resolvedUrl,
+                sourceSite = sourceSite,
+                title = sp.title.ifBlank { "Imported Live Event" },
+                artist = sp.artist,
+                date = sp.date,
+                candidateDates = sp.candidateDates,
+                doorsOpenTime = sp.doorsOpenTime,
+                startTime = sp.startTime,
+                venueId = sp.venueId,
+                venueName = sp.venueName,
+                city = sp.city,
+                latitude = sp.latitude,
+                longitude = sp.longitude,
+                notes = "Imported from $sourceSite\n$resolvedUrl",
+            )
+        }
+
+        // 2) Offline fallback: direct on-device HTML fetch & parse
         val html = httpClient.get(url) {
             header("User-Agent", "Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36")
             header("Accept-Language", "ja,zh-CN;q=0.9,en;q=0.8")
         }.bodyAsText()
-
-        val sourceSite = detectSourceSite(url)
         val ldEvent = extractJsonLdEvent(html)
         val ogTitle = extractMeta(html, "og:title") ?: extractHtmlTitle(html) ?: ""
         val visibleText = stripHtmlToVisibleText(html)
@@ -87,10 +144,14 @@ class JapanEventUrlParser @Inject constructor(
         }
 
         if (doorsOpen.isBlank()) {
-            doorsOpen = Regex("""(?:開場|OPEN|Open)\s*[:：]?\s*(\d{1,2}:\d{2})""").find(visibleText)?.groupValues?.get(1)?.let(::padHour).orEmpty()
+            doorsOpen = Regex("""(?:開場|OPEN|Open)\s*[:：]?\s*(\d{1,2}[:：時]\d{2})""").find(visibleText)?.groupValues?.get(1)?.replace('時', ':')?.replace('：', ':')?.let(::padHour)
+                ?: Regex("""(\d{1,2}[:：時]\d{2})\s*分?\s*(?:開場|OPEN|Open)""").find(visibleText)?.groupValues?.get(1)?.replace('時', ':')?.replace('：', ':')?.let(::padHour)
+                ?: ""
         }
         if (startTime.isBlank()) {
-            startTime = Regex("""(?:開演|START|Start)\s*[:：]?\s*(\d{1,2}:\d{2})""").find(visibleText)?.groupValues?.get(1)?.let(::padHour).orEmpty()
+            startTime = Regex("""(?:開演|START|Start)\s*[:：]?\s*(\d{1,2}[:：時]\d{2})""").find(visibleText)?.groupValues?.get(1)?.replace('時', ':')?.replace('：', ':')?.let(::padHour)
+                ?: Regex("""(\d{1,2}[:：時]\d{2})\s*分?\s*(?:開演|START|Start)""").find(visibleText)?.groupValues?.get(1)?.replace('時', ':')?.replace('：', ':')?.let(::padHour)
+                ?: ""
         }
         if (venueName.isBlank()) {
             venueName = Regex("""(?:会場|劇場|場所|Place|Venue)\s*</[^>]+>\s*<[^>]+>\s*([^<]{2,60})""", RegexOption.IGNORE_CASE)

@@ -176,23 +176,26 @@ class CalendarViewModel @Inject constructor(
             val parsed = urlParser.importFromUrl(rawUrl)
             parsed.fold(
                 onSuccess = { draft ->
-                    var matchedVenueId = ""
-                    var lat: Double? = null
-                    var lon: Double? = null
+                    var matchedVenueId = draft.venueId
+                    var lat: Double? = draft.latitude
+                    var lon: Double? = draft.longitude
                     var city = draft.city
+                    var finalVenueName = draft.venueName
 
                     if (draft.venueName.isNotBlank()) {
                         val builtIn = venueStore.search(draft.venueName).firstOrNull()
                         if (builtIn != null) {
                             matchedVenueId = builtIn.id
+                            finalVenueName = builtIn.displayName()
                             lat = builtIn.latitude
                             lon = builtIn.longitude
                             if (city.isBlank()) city = builtIn.city
-                        } else {
+                        } else if (lat == null || lon == null) {
                             val online = onlineSearchClient.searchVenues(draft.venueName, limit = 1)
                                 .getOrNull()?.firstOrNull()
                             if (online != null) {
                                 matchedVenueId = online.id
+                                finalVenueName = online.name
                                 lat = online.latitude
                                 lon = online.longitude
                                 if (city.isBlank()) city = online.city
@@ -201,7 +204,7 @@ class CalendarViewModel @Inject constructor(
                     }
 
                     isImportingUrl.value = false
-                    onImported(draft.copy(city = city), matchedVenueId, lat, lon)
+                    onImported(draft.copy(venueName = finalVenueName, city = city), matchedVenueId, lat, lon)
                 },
                 onFailure = { err ->
                     isImportingUrl.value = false
