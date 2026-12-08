@@ -322,12 +322,73 @@ async function fetchJinaMarkdown(url) {
   }
 }
 
+let cachedGeminiModel = "";
+
+async function discoverFlashModel(apiKey, signal) {
+  try {
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}&pageSize=100`,
+      { method: "GET", signal },
+    );
+    if (!res.ok) return "";
+    const data = await res.json();
+    const models = Array.isArray(data?.models) ? data.models : [];
+    const candidates = models
+      .filter((m) => {
+        const name = String(m?.name || "").toLowerCase();
+        const methods = Array.isArray(m?.supportedGenerationMethods) ? m.supportedGenerationMethods : [];
+        return (
+          methods.includes("generateContent") &&
+          name.includes("gemini") &&
+          name.includes("flash") &&
+          !/(tts|image|audio|video|embedding|live|robotics|computer-use|exp)/.test(name)
+        );
+      })
+      .map((m) => String(m.name).replace(/^models\//, ""));
+
+    // Prefer gemini-flash-latest, then highest version flash (non-lite first, then lite)
+    const latest = candidates.find((n) => n === "gemini-flash-latest");
+    if (latest) return latest;
+    const sorted = candidates.sort((a, b) => {
+      const aLite = a.includes("lite") ? 1 : 0;
+      const bLite = b.includes("lite") ? 1 : 0;
+      if (aLite !== bLite) return aLite - bLite;
+      return b.localeCompare(a, undefined, { numeric: true });
+    });
+    return sorted[0] || "";
+  } catch {
+    return "";
+  }
+}
+
+async function callGeminiModel(apiKey, modelName, prompt, signal, useThinkingBudget = true) {
+  const generationConfig = {
+    temperature: 0.1,
+    responseMimeType: "application/json",
+  };
+  if (useThinkingBudget) {
+    generationConfig.thinkingConfig = { thinkingBudget: 0 };
+  }
+  return fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}:generateContent?key=${encodeURIComponent(apiKey)}`,
+    {
+      method: "POST",
+      signal,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig,
+      }),
+    },
+  );
+}
+
 async function extractWithGemini(url, pageText) {
   const apiKey = (process.env.GEMINI_API_KEY || process.env.GOOGLE_AI_API_KEY || "").trim();
-  if (!apiKey) return { result: null, status: "no-key" };
+  if (!apiKey) return { result: null, status: "no-key", model: "" };
 
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 8000);
+  const timer = setTimeout(() => controller.abort(), 8500);
   try {
     const prompt = `You are a Japanese live concert & stage-play event data extractor.
 Extract structured event details from the following webpage text (${url}).
@@ -341,27 +402,28 @@ Rules:
 Webpage content:
 ${pageText.slice(0, 12000)}`;
 
-    const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
-      {
-        method: "POST",
-        signal: controller.signal,
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: {
-            temperature: 0.1,
-            responseMimeType: "application/json",
-            thinkingConfig: { thinkingBudget: 0 },
-          },
-        }),
-      },
-    );
-    if (!res.ok) return { result: null, status: `http-${res.status}` };
+    let modelName = cachedGeminiModel || "gemini-flash-latest";
+    let res = await callGeminiModel(apiKey, modelName, prompt, controller.signal, true);
+
+    if (res.status === 404) {
+      const discovered = await discoverFlashModel(apiKey, controller.signal);
+      if (discovered && discovered !== modelName) {
+        modelName = discovered;
+        cachedGeminiModel = discovered;
+        res = await callGeminiModel(apiKey, modelName, prompt, controller.signal, true);
+      }
+    }
+
+    if (res.status === 400) {
+      res = await callGeminiModel(apiKey, modelName, prompt, controller.signal, false);
+    }
+
+    if (!res.ok) return { result: null, status: `http-${res.status}`, model: modelName };
+    cachedGeminiModel = modelName;
     const data = await res.json();
     const parts = Array.isArray(data?.candidates?.[0]?.content?.parts) ? data.candidates[0].content.parts : [];
     const rawJson = parts.find((p) => p && !p.thought && typeof p.text === "string")?.text || parts[0]?.text;
-    if (!rawJson) return { result: null, status: "empty-response" };
+    if (!rawJson) return { result: null, status: "empty-response", model: modelName };
     const cleanedJson = rawJson.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "");
     const parsed = JSON.parse(cleanedJson);
     const dates = Array.isArray(parsed.dates)
@@ -369,6 +431,7 @@ ${pageText.slice(0, 12000)}`;
       : [];
     return {
       status: "ok",
+      model: modelName,
       result: {
         title: String(parsed.title || "").trim(),
         artist: String(parsed.artist || "").trim(),
@@ -381,7 +444,7 @@ ${pageText.slice(0, 12000)}`;
     };
   } catch (err) {
     const isAbort = err instanceof Error && err.name === "AbortError";
-    return { result: null, status: isAbort ? "timeout" : "error" };
+    return { result: null, status: isAbort ? "timeout" : "error", model: cachedGeminiModel };
   } finally {
     clearTimeout(timer);
   }
@@ -567,6 +630,7 @@ export default async function handler(req, res) {
       longitude: geoVenue?.longitude ?? null,
       parserMode: aiResult ? "gemini" : needsSpaRender ? "spa-structured" : "structured",
       aiStatus: aiExtraction.status,
+      aiModel: aiExtraction.model || "",
     };
 
     return res.status(200).json({
