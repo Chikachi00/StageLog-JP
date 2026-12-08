@@ -323,11 +323,11 @@ async function fetchJinaMarkdown(url) {
 }
 
 async function extractWithGemini(url, pageText) {
-  const apiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_AI_API_KEY;
-  if (!apiKey) return null;
+  const apiKey = (process.env.GEMINI_API_KEY || process.env.GOOGLE_AI_API_KEY || "").trim();
+  if (!apiKey) return { result: null, status: "no-key" };
 
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 9000);
+  const timer = setTimeout(() => controller.abort(), 8000);
   try {
     const prompt = `You are a Japanese live concert & stage-play event data extractor.
 Extract structured event details from the following webpage text (${url}).
@@ -339,7 +339,7 @@ Rules:
 5. Return ONLY valid JSON with keys: title, artist, dates, doorsOpenTime, startTime, venueName, city.
 
 Webpage content:
-${pageText.slice(0, 14000)}`;
+${pageText.slice(0, 12000)}`;
 
     const res = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
@@ -352,29 +352,36 @@ ${pageText.slice(0, 14000)}`;
           generationConfig: {
             temperature: 0.1,
             responseMimeType: "application/json",
+            thinkingConfig: { thinkingBudget: 0 },
           },
         }),
       },
     );
-    if (!res.ok) return null;
+    if (!res.ok) return { result: null, status: `http-${res.status}` };
     const data = await res.json();
-    const rawJson = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-    if (!rawJson) return null;
-    const parsed = JSON.parse(rawJson);
+    const parts = Array.isArray(data?.candidates?.[0]?.content?.parts) ? data.candidates[0].content.parts : [];
+    const rawJson = parts.find((p) => p && !p.thought && typeof p.text === "string")?.text || parts[0]?.text;
+    if (!rawJson) return { result: null, status: "empty-response" };
+    const cleanedJson = rawJson.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "");
+    const parsed = JSON.parse(cleanedJson);
     const dates = Array.isArray(parsed.dates)
       ? [...new Set(parsed.dates.filter((d) => typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d)))].sort()
       : [];
     return {
-      title: String(parsed.title || "").trim(),
-      artist: String(parsed.artist || "").trim(),
-      dates,
-      doorsOpenTime: normalizeTime(String(parsed.doorsOpenTime || "")),
-      startTime: normalizeTime(String(parsed.startTime || "")),
-      venueName: String(parsed.venueName || "").trim(),
-      city: String(parsed.city || "").trim(),
+      status: "ok",
+      result: {
+        title: String(parsed.title || "").trim(),
+        artist: String(parsed.artist || "").trim(),
+        dates,
+        doorsOpenTime: normalizeTime(String(parsed.doorsOpenTime || "")),
+        startTime: normalizeTime(String(parsed.startTime || "")),
+        venueName: String(parsed.venueName || "").trim(),
+        city: String(parsed.city || "").trim(),
+      },
     };
-  } catch {
-    return null;
+  } catch (err) {
+    const isAbort = err instanceof Error && err.name === "AbortError";
+    return { result: null, status: isAbort ? "timeout" : "error" };
   } finally {
     clearTimeout(timer);
   }
@@ -525,7 +532,9 @@ export default async function handler(req, res) {
     }
 
     // Optional Gemini Flash AI structured extraction (auto-activates when GEMINI_API_KEY is set)
-    const aiResult = combinedText.length > 60 ? await extractWithGemini(finalUrl, combinedText) : null;
+    const aiExtraction =
+      combinedText.length > 60 ? await extractWithGemini(finalUrl, combinedText) : { result: null, status: "short-text" };
+    const aiResult = aiExtraction.result;
 
     const allDates = [
       ...new Set([
@@ -557,6 +566,7 @@ export default async function handler(req, res) {
       latitude: geoVenue?.latitude ?? null,
       longitude: geoVenue?.longitude ?? null,
       parserMode: aiResult ? "gemini" : needsSpaRender ? "spa-structured" : "structured",
+      aiStatus: aiExtraction.status,
     };
 
     return res.status(200).json({
