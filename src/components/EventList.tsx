@@ -15,6 +15,7 @@ interface EventListProps {
   fetchingWeatherId: string | null;
   weatherErrors: Record<string, string>;
   onEdit: (event: EventRecord) => void;
+  onDuplicate?: (event: EventRecord) => void;
   onDelete: (id: string) => void;
   onFetchWeather: (event: EventRecord) => void;
   onLoadSampleData: () => void;
@@ -28,6 +29,7 @@ export function EventList({
   fetchingWeatherId,
   weatherErrors,
   onEdit,
+  onDuplicate,
   onDelete,
   onFetchWeather,
   onLoadSampleData,
@@ -118,6 +120,7 @@ export function EventList({
               key={event.id}
               weatherError={weatherErrors[event.id]}
               onDelete={onDelete}
+              onDuplicate={onDuplicate}
               onEdit={onEdit}
               onFetchWeather={onFetchWeather}
               onViewVenueMap={onViewVenueMap}

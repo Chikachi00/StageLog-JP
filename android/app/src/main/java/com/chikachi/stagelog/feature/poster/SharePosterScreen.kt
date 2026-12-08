@@ -52,6 +52,7 @@ import com.chikachi.stagelog.core.designsystem.StageLogTheme
 import com.chikachi.stagelog.core.designsystem.StageLogThemeMode
 import com.chikachi.stagelog.core.model.EventRecord
 import com.chikachi.stagelog.core.model.SampleEvents
+import com.chikachi.stagelog.feature.explore.JapanPrefectureCatalog
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -221,8 +222,23 @@ private fun LivePosterPreviewBoard(
     options: PosterOptions,
 ) {
     val colors = LocalStageLogColors.current
-    val cities = events.mapNotNull { it.city.takeIf { c -> c.isNotBlank() } }.distinct().size
     val venues = events.map { it.venueId.ifBlank { it.venueName } }.distinct().size
+    val prefectures = events.mapNotNull { ev ->
+        JapanPrefectureCatalog.resolvePrefectureCode(
+            city = ev.city,
+            prefecture = null,
+            country = ev.country,
+            lat = ev.latitude,
+            lon = ev.longitude,
+        )
+    }.distinct().size
+    val topArtist = events
+        .filter { it.artist.isNotBlank() }
+        .groupingBy { it.artist }
+        .eachCount()
+        .maxByOrNull { it.value }
+        ?.key
+        .orEmpty()
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -245,8 +261,14 @@ private fun LivePosterPreviewBoard(
                     style = MaterialTheme.typography.headlineSmall,
                     color = colors.ink,
                 )
+                val summaryMeta = buildList {
+                    add("${events.size} 场演出")
+                    add("日本 $prefectures/47 制霸")
+                    add("$venues 所会场")
+                    if (topArtist.isNotBlank()) add("最推 $topArtist")
+                }.joinToString(" · ")
                 Text(
-                    text = "${events.size} 场演出 · $cities 座城市 · $venues 所会场",
+                    text = summaryMeta,
                     style = MaterialTheme.typography.labelMedium,
                     color = colors.muted,
                 )

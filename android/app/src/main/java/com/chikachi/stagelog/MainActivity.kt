@@ -4,6 +4,10 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.provider.CalendarContract
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -181,13 +185,18 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var supabaseService: SupabaseService
 
+    private var pendingSharedUrlState by mutableStateOf<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         supabaseService.handleDeepLink(intent)
-        val sharedUrl = extractSharedUrl(intent)
+        pendingSharedUrlState = extractSharedUrl(intent)
         setContent {
-            StageLogRoot(initialSharedUrl = sharedUrl)
+            StageLogRoot(
+                initialSharedUrl = pendingSharedUrlState,
+                onSharedUrlConsumed = { pendingSharedUrlState = null },
+            )
         }
     }
 
@@ -195,6 +204,9 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         supabaseService.handleDeepLink(intent)
+        extractSharedUrl(intent)?.let { url ->
+            pendingSharedUrlState = url
+        }
     }
 
     private fun extractSharedUrl(intent: Intent?): String? {
@@ -211,10 +223,53 @@ private data class PendingMultiDayImport(
     val lon: Double?,
 )
 
+private fun launchSystemCalendarInsert(
+    context: Context,
+    event: com.chikachi.stagelog.core.model.EventRecord,
+    onFeedback: (String) -> Unit,
+) {
+    val parsedDate = runCatching { LocalDate.parse(event.date) }.getOrNull() ?: LocalDate.now()
+    val timeStr = event.startTime.ifBlank { event.doorsOpenTime.ifBlank { "18:00" } }
+    val parsedTime = runCatching { LocalTime.parse(timeStr) }.getOrNull() ?: LocalTime.of(18, 0)
+    val tokyoZone = ZoneId.of("Asia/Tokyo")
+    val startMillis = parsedDate.atTime(parsedTime).atZone(tokyoZone).toInstant().toEpochMilli()
+    val endMillis = startMillis + 3 * 60 * 60 * 1000L
+
+    val seatText = event.seat.formatCompact()
+    val description = buildList {
+        if (event.artist.isNotBlank()) add("出演: ${event.artist}")
+        if (event.doorsOpenTime.isNotBlank()) add("開場: ${event.doorsOpenTime} / 開演: $timeStr")
+        if (seatText.isNotBlank()) add("座席: $seatText")
+        if (event.ticketType.isNotBlank()) add("票种: ${event.ticketType}")
+        if (event.notes.isNotBlank()) add("备注: ${event.notes}")
+    }.joinToString("\n")
+
+    val location = listOf(event.venueName, event.city, event.country)
+        .filter { it.isNotBlank() }
+        .joinToString(", ")
+
+    val intent = Intent(Intent.ACTION_INSERT).apply {
+        data = CalendarContract.Events.CONTENT_URI
+        putExtra(CalendarContract.Events.TITLE, event.title)
+        putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, startMillis)
+        putExtra(CalendarContract.EXTRA_EVENT_END_TIME, endMillis)
+        putExtra(CalendarContract.Events.EVENT_TIMEZONE, "Asia/Tokyo")
+        putExtra(CalendarContract.Events.EVENT_LOCATION, location)
+        putExtra(CalendarContract.Events.DESCRIPTION, description)
+    }
+
+    runCatching {
+        context.startActivity(intent)
+    }.onFailure {
+        onFeedback("未找到可用的系统日历应用")
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun StageLogRoot(
     initialSharedUrl: String? = null,
+    onSharedUrlConsumed: () -> Unit = {},
     eventsViewModel: EventsViewModel = hiltViewModel(),
     editorViewModel: EventEditorViewModel = hiltViewModel(),
     calendarViewModel: CalendarViewModel = hiltViewModel(),
@@ -341,7 +396,9 @@ private fun StageLogRoot(
 
     LaunchedEffect(initialSharedUrl) {
         if (!initialSharedUrl.isNullOrBlank()) {
+            onSharedUrlConsumed()
             currentTab = MainTab.CALENDAR
+            showSnackbar("正在解析分享的活动链接...")
             calendarViewModel.importFromUrl(initialSharedUrl) { draft, venueId, lat, lon ->
                 handleImportedDraft(draft, venueId, lat, lon)
             }
@@ -729,6 +786,16 @@ private fun StageLogRoot(
                                         onEditEvent = { event ->
                                             editorViewModel.startEditing(event)
                                             isEditingEvent = true
+                                        },
+                                        onDuplicateEvent = { event ->
+                                            editorViewModel.startDuplicate(event)
+                                            isEditingEvent = true
+                                            showSnackbar("已复制场次，可修改日期或昼夜部时间后保存")
+                                        },
+                                        onAddToCalendar = { event ->
+                                            launchSystemCalendarInsert(context, event) { msg ->
+                                                showSnackbar(msg)
+                                            }
                                         },
                                         onDeleteEvent = eventsViewModel::onDeleteEvent,
                                         onFetchWeather = eventsViewModel::onFetchWeather,

@@ -130,6 +130,8 @@ export function EventForm({
   const [draftStatus, setDraftStatus] = useState("");
   const [hasAutoRestoredDraft, setHasAutoRestoredDraft] = useState(false);
   const [isDirty, setIsDirty] = useState(false);
+  const [isCalibratingVenue, setIsCalibratingVenue] = useState(false);
+  const [calibrationNote, setCalibrationNote] = useState("");
   const valuesRef = useRef(values);
   const isDirtyRef = useRef(false);
   const titleRef = useRef<HTMLInputElement | null>(null);
@@ -421,6 +423,43 @@ export function EventForm({
     reader.readAsDataURL(file);
   };
 
+  const handleCalibrateVenueCoordinates = async () => {
+    const query = [values.venueName, values.city].filter(Boolean).join(" ").trim();
+    if (!query || isCalibratingVenue) return;
+    setIsCalibratingVenue(true);
+    setCalibrationNote("");
+    try {
+      const response = await fetch(`/api/search-venues?q=${encodeURIComponent(query)}`);
+      if (!response.ok) throw new Error("Calibration request failed");
+      const data = (await response.json()) as {
+        results?: Array<{
+          name?: string;
+          city?: string;
+          latitude?: number;
+          longitude?: number;
+        }>;
+      };
+      const best = data.results?.[0];
+      if (!best || typeof best.latitude !== "number" || typeof best.longitude !== "number") {
+        setCalibrationNote("未在 Google Maps 找到该场馆坐标");
+        return;
+      }
+      setIsDirty(true);
+      setValues((current) => ({
+        ...current,
+        latitude: best.latitude,
+        longitude: best.longitude,
+        city: best.city || current.city,
+        isCustomVenue: true,
+      }));
+      setCalibrationNote(`已校准：${best.name || values.venueName} (${best.latitude.toFixed(4)}, ${best.longitude.toFixed(4)})`);
+    } catch {
+      setCalibrationNote("校准失败，请稍后重试");
+    } finally {
+      setIsCalibratingVenue(false);
+    }
+  };
+
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     saveCurrentDraft();
@@ -556,6 +595,24 @@ export function EventForm({
                 ? `${values.city || "Unknown"}, ${values.country || "Japan"} / ${t("venueSearch.customVenue")}`
                 : t("eventForm.selectVenue")}
           </strong>
+          {values.venueName ? (
+            <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", marginTop: "6px" }}>
+              <button
+                className="ghost-button"
+                type="button"
+                disabled={isCalibratingVenue}
+                onClick={() => void handleCalibrateVenueCoordinates()}
+              >
+                {isCalibratingVenue ? "校准中..." : "📍 Google 校准坐标"}
+              </button>
+              {typeof values.latitude === "number" && typeof values.longitude === "number" ? (
+                <small style={{ opacity: 0.75 }}>
+                  {values.latitude.toFixed(4)}, {values.longitude.toFixed(4)}
+                </small>
+              ) : null}
+              {calibrationNote ? <small style={{ color: "var(--accent, #c84b31)" }}>{calibrationNote}</small> : null}
+            </div>
+          ) : null}
         </div>
 
         <fieldset className="seat-fieldset">

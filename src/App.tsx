@@ -1206,6 +1206,37 @@ function App() {
     setNotice("");
   };
 
+  const handleDuplicate = (event: EventRecord) => {
+    clearDraft(getEventDraftKey(undefined));
+    const session = createNewEventFormSession();
+    saveEventFormSession(session);
+    setEventFormSession(session);
+    setEditingEvent(null);
+    setEditingEventId(null);
+    setEventFormPreset({
+      title: event.title,
+      artist: event.artist,
+      date: event.date,
+      doorsOpenTime: event.doorsOpenTime ?? "",
+      startTime: event.startTime,
+      venueId: event.venueId,
+      venueName: event.venueName,
+      city: event.city,
+      country: event.country,
+      prefecture: event.prefecture,
+      region: event.region,
+      latitude: event.latitude,
+      longitude: event.longitude,
+      isCustomVenue: event.isCustomVenue,
+      ticketType: event.ticketType,
+      seat: { ...event.seat },
+      notes: event.notes,
+      imageUrl: event.imageUrl,
+    });
+    setActiveView("add");
+    setNotice(t("notice.duplicatedForEdit", { defaultValue: "已复制场次，可修改日期或昼夜部时间后保存。" }));
+  };
+
   const handleDelete = async (id: string) => {
     const event = events.find((item) => item.id === id);
     const confirmed = window.confirm(
@@ -2026,6 +2057,7 @@ function App() {
                   isCompletelyEmpty={events.length === 0}
                   weatherErrors={weatherErrors}
                   onDelete={handleDelete}
+                  onDuplicate={handleDuplicate}
                   onEdit={handleEdit}
                   onFetchWeather={handleFetchWeather}
                   onLoadSampleData={handleLoadSampleData}

@@ -29,6 +29,7 @@ import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
+import androidx.glance.appwidget.updateAll
 import androidx.glance.background
 import androidx.glance.layout.Column as GlanceColumn
 import androidx.glance.layout.Row as GlanceRow
@@ -56,11 +57,18 @@ data class NextLiveWidgetData(
     val artist: String,
     val venueName: String,
     val date: String,
+    val startTime: String = "",
     val daysRemaining: Long?,
     val thisYearCount: Int,
 )
 
 class NextLiveWidget : GlanceAppWidget() {
+    companion object {
+        suspend fun refreshAll(context: Context) {
+            runCatching { NextLiveWidget().updateAll(context.applicationContext) }
+        }
+    }
+
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val widgetData = loadWidgetData(context)
 
@@ -97,6 +105,7 @@ class NextLiveWidget : GlanceAppWidget() {
                     artist = entity.artist,
                     venueName = entity.venueName,
                     date = entity.date,
+                    startTime = entity.startTime.ifBlank { entity.doorsOpenTime },
                     daysRemaining = days,
                     thisYearCount = thisYearCount,
                 )
@@ -106,6 +115,7 @@ class NextLiveWidget : GlanceAppWidget() {
                     artist = "点击打开 StageLog JP 记录下一场 Live",
                     venueName = "今年已参战 $thisYearCount 场",
                     date = today.toString(),
+                    startTime = "",
                     daysRemaining = null,
                     thisYearCount = thisYearCount,
                 )
@@ -136,8 +146,14 @@ private fun NextLiveGlanceContent(data: NextLiveWidgetData) {
                 ),
             )
             GlanceSpacer(modifier = GlanceModifier.defaultWeight())
+            val countdownBadge = when (val d = data.daysRemaining) {
+                null -> "今年 ${data.thisYearCount} 场"
+                0L -> "就是今天!"
+                1L -> "明天开演!"
+                else -> "还有 $d 天"
+            }
             GlanceText(
-                text = data.daysRemaining?.let { "D-$it" } ?: "今年 ${data.thisYearCount} 场",
+                text = countdownBadge,
                 style = GlanceTextStyle(
                     color = ColorProvider(Color(0xFFC84B31)),
                     fontSize = 13.sp,
@@ -165,8 +181,9 @@ private fun NextLiveGlanceContent(data: NextLiveWidgetData) {
             ),
         )
         GlanceSpacer(modifier = GlanceModifier.defaultWeight())
+        val timePart = if (data.startTime.isNotBlank()) " ${data.startTime} 开演" else ""
         GlanceText(
-            text = "${data.date} · 今年累计 ${data.thisYearCount} 场",
+            text = "${data.date}$timePart · 今年累计 ${data.thisYearCount} 场",
             style = GlanceTextStyle(
                 color = ColorProvider(Color(0xFF57534E)),
                 fontSize = 11.sp,

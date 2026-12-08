@@ -1,5 +1,12 @@
 package com.chikachi.stagelog.feature.events
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.util.Base64
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -10,6 +17,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -17,8 +26,20 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.AddPhotoAlternate
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import coil3.compose.AsyncImage
+import java.io.ByteArrayOutputStream
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -61,7 +82,26 @@ fun EventEditorScreen(
     onSave: () -> Unit,
 ) {
     val colors = LocalStageLogColors.current
+    val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
     var showVenueSheet by remember { mutableStateOf(false) }
+    var isProcessingPhoto by remember { mutableStateOf(false) }
+
+    val photoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia(),
+    ) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        coroutineScope.launch {
+            isProcessingPhoto = true
+            val dataUrl = withContext(Dispatchers.IO) {
+                compressTicketPhotoToDataUrl(context, uri)
+            }
+            if (!dataUrl.isNullOrBlank()) {
+                onUpdateField { it.copy(imageUrl = dataUrl) }
+            }
+            isProcessingPhoto = false
+        }
+    }
 
     Scaffold(
         containerColor = colors.canvas,
@@ -236,6 +276,59 @@ fun EventEditorScreen(
                         .height(104.dp),
                     maxLines = 4,
                 )
+            }
+
+            EditorSectionCard(title = "票根 / 现场打卡照（自动压缩并云端同步）") {
+                if (state.imageUrl.isNotBlank()) {
+                    AsyncImage(
+                        model = state.imageUrl,
+                        contentDescription = "Ticket or live photo",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(180.dp)
+                            .clip(RoundedCornerShape(12.dp)),
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    OutlinedButton(
+                        onClick = {
+                            photoPickerLauncher.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                            )
+                        },
+                        enabled = !isProcessingPhoto,
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.AddPhotoAlternate,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            if (isProcessingPhoto) "压缩处理中..."
+                            else if (state.imageUrl.isNotBlank()) "更换票根/现场照"
+                            else "选择票根/现场照",
+                        )
+                    }
+                    if (state.imageUrl.isNotBlank()) {
+                        TextButton(
+                            onClick = { onUpdateField { it.copy(imageUrl = "") } },
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.DeleteOutline,
+                                contentDescription = "Remove photo",
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("移除")
+                        }
+                    }
+                }
             }
 
             Button(
@@ -441,3 +534,32 @@ fun EventEditorScreenPreview() {
         )
     }
 }
+
+private fun compressTicketPhotoToDataUrl(context: android.content.Context, uri: Uri): String? = runCatching {
+    val rawBytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return null
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size, bounds)
+    val maxDim = 760
+    var sampleSize = 1
+    while (bounds.outWidth / sampleSize > maxDim * 2 || bounds.outHeight / sampleSize > maxDim * 2) {
+        sampleSize *= 2
+    }
+    val decoded = BitmapFactory.decodeByteArray(
+        rawBytes,
+        0,
+        rawBytes.size,
+        BitmapFactory.Options().apply { inSampleSize = sampleSize },
+    ) ?: return null
+
+    val scale = minOf(maxDim.toFloat() / decoded.width.coerceAtLeast(1), maxDim.toFloat() / decoded.height.coerceAtLeast(1), 1f)
+    val targetW = (decoded.width * scale).toInt().coerceAtLeast(1)
+    val targetH = (decoded.height * scale).toInt().coerceAtLeast(1)
+    val scaled = if (scale < 1f) Bitmap.createScaledBitmap(decoded, targetW, targetH, true) else decoded
+    if (scaled !== decoded) decoded.recycle()
+
+    val out = ByteArrayOutputStream()
+    scaled.compress(Bitmap.CompressFormat.JPEG, 74, out)
+    scaled.recycle()
+    val b64 = Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+    "data:image/jpeg;base64,$b64"
+}.getOrNull()

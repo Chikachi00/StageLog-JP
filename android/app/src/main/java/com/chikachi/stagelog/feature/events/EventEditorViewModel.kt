@@ -40,6 +40,7 @@ data class EventEditorUiState(
     val seatRow: String = "",
     val seatNumber: String = "",
     val notes: String = "",
+    val imageUrl: String = "",
     val venueQuery: String = "",
     val matchingVenues: List<BuiltInVenue> = emptyList(),
     val onlineVenues: List<OnlineVenueResult> = emptyList(),
@@ -86,6 +87,33 @@ class EventEditorViewModel @Inject constructor(
             seatRow = event.seat.row,
             seatNumber = event.seat.number,
             notes = event.notes,
+            imageUrl = event.imageUrl.orEmpty(),
+            matchingVenues = venueStore.getAll(),
+        )
+    }
+
+    fun startDuplicate(event: EventRecord) {
+        _uiState.value = EventEditorUiState(
+            editingId = null,
+            title = event.title,
+            artist = event.artist,
+            date = event.date,
+            doorsOpenTime = event.doorsOpenTime,
+            startTime = event.startTime,
+            venueId = event.venueId,
+            venueName = event.venueName,
+            city = event.city,
+            country = event.country,
+            latitude = event.latitude,
+            longitude = event.longitude,
+            ticketType = event.ticketType,
+            seatGate = event.seat.gate,
+            seatLevel = event.seat.level,
+            seatBlock = event.seat.block,
+            seatRow = event.seat.row,
+            seatNumber = event.seat.number,
+            notes = event.notes,
+            imageUrl = event.imageUrl.orEmpty(),
             matchingVenues = venueStore.getAll(),
         )
     }
@@ -210,7 +238,7 @@ class EventEditorViewModel @Inject constructor(
                     number = current.seatNumber.trim(),
                 ),
                 weather = existing?.weather,
-                imageUrl = existing?.imageUrl,
+                imageUrl = current.imageUrl.trim().ifBlank { null },
                 imagePath = existing?.imagePath,
                 notes = current.notes.trim(),
                 createdAt = existing?.createdAt.orEmpty(),

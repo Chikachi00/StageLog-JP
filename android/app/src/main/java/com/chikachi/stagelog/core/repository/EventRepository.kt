@@ -1,5 +1,6 @@
 package com.chikachi.stagelog.core.repository
 
+import android.content.Context
 import com.chikachi.stagelog.core.data.BuiltInVenueStore
 import com.chikachi.stagelog.core.database.EventDao
 import com.chikachi.stagelog.core.database.toDomain
@@ -8,6 +9,8 @@ import com.chikachi.stagelog.core.model.EventRecord
 import com.chikachi.stagelog.core.model.SampleEvents
 import com.chikachi.stagelog.core.network.OpenMeteoWeatherClient
 import com.chikachi.stagelog.core.network.SupabaseService
+import com.chikachi.stagelog.widget.NextLiveWidget
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.Json
@@ -18,6 +21,7 @@ import javax.inject.Singleton
 
 @Singleton
 class EventRepository @Inject constructor(
+    @ApplicationContext private val appContext: Context,
     private val eventDao: EventDao,
     private val venueStore: BuiltInVenueStore,
     private val weatherClient: OpenMeteoWeatherClient,
@@ -54,12 +58,14 @@ class EventRepository @Inject constructor(
         if (resolved.latitude != null && resolved.longitude != null && venueStore.findById(resolved.venueId) == null) {
             supabaseService.upsertCloudCustomVenue(resolved)
         }
+        NextLiveWidget.refreshAll(appContext)
         return resolved
     }
 
     suspend fun deleteEvent(id: String) {
         eventDao.deleteById(id)
         supabaseService.deleteCloudEvent(id)
+        NextLiveWidget.refreshAll(appContext)
     }
 
     suspend fun updateVenueCoordinates(venueKey: String, latitude: Double, longitude: Double): Int {
@@ -115,6 +121,7 @@ class EventRepository @Inject constructor(
         if (cloudEvents.isNotEmpty()) {
             eventDao.upsertAll(cloudEvents.map { it.toEntity(json) })
         }
+        NextLiveWidget.refreshAll(appContext)
         return cloudEvents.size
     }
 
@@ -127,6 +134,7 @@ class EventRepository @Inject constructor(
         if (cloudEvents.isNotEmpty()) {
             eventDao.upsertAll(cloudEvents.map { it.toEntity(json) })
         }
+        NextLiveWidget.refreshAll(appContext)
         return cloudEvents.size + localOnlyReal.size
     }
 

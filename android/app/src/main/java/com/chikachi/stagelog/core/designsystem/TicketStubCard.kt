@@ -17,9 +17,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CloudQueue
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.EventAvailable
 import androidx.compose.material.icons.outlined.EventSeat
+import androidx.compose.material.icons.outlined.Photo
 import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -41,6 +44,8 @@ import com.chikachi.stagelog.core.model.EventRecord
 fun TicketStubCard(
     event: EventRecord,
     onEdit: () -> Unit,
+    onDuplicate: () -> Unit = {},
+    onAddToCalendar: () -> Unit = {},
     onDelete: () -> Unit,
     onFetchWeather: () -> Unit,
     modifier: Modifier = Modifier,
@@ -81,11 +86,24 @@ fun TicketStubCard(
                         )
                     }
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = event.date,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = colors.muted,
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        if (!event.imageUrl.isNullOrBlank()) {
+                            Icon(
+                                imageVector = Icons.Outlined.Photo,
+                                contentDescription = "Has photo",
+                                tint = colors.accent,
+                                modifier = Modifier.size(14.dp),
+                            )
+                        }
+                        Text(
+                            text = event.date,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.muted,
+                        )
+                    }
                 }
 
                 Text(
@@ -221,7 +239,7 @@ fun TicketStubCard(
                 }
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onFetchWeather, modifier = Modifier.size(36.dp)) {
+                    IconButton(onClick = onFetchWeather, modifier = Modifier.size(34.dp)) {
                         Icon(
                             imageVector = Icons.Outlined.CloudQueue,
                             contentDescription = "Fetch weather",
@@ -229,7 +247,23 @@ fun TicketStubCard(
                             modifier = Modifier.size(18.dp),
                         )
                     }
-                    IconButton(onClick = onEdit, modifier = Modifier.size(36.dp)) {
+                    IconButton(onClick = onAddToCalendar, modifier = Modifier.size(34.dp)) {
+                        Icon(
+                            imageVector = Icons.Outlined.EventAvailable,
+                            contentDescription = "Add to system calendar",
+                            tint = colors.muted,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                    IconButton(onClick = onDuplicate, modifier = Modifier.size(34.dp)) {
+                        Icon(
+                            imageVector = Icons.Outlined.ContentCopy,
+                            contentDescription = "Duplicate event",
+                            tint = colors.muted,
+                            modifier = Modifier.size(17.dp),
+                        )
+                    }
+                    IconButton(onClick = onEdit, modifier = Modifier.size(34.dp)) {
                         Icon(
                             imageVector = Icons.Outlined.Edit,
                             contentDescription = "Edit event",
@@ -237,7 +271,7 @@ fun TicketStubCard(
                             modifier = Modifier.size(18.dp),
                         )
                     }
-                    IconButton(onClick = onDelete, modifier = Modifier.size(36.dp)) {
+                    IconButton(onClick = onDelete, modifier = Modifier.size(34.dp)) {
                         Icon(
                             imageVector = Icons.Outlined.DeleteOutline,
                             contentDescription = "Delete event",
@@ -278,11 +312,26 @@ fun TicketWallCompactCard(
                 modifier = Modifier.padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(5.dp),
             ) {
-                Text(
-                    text = event.date,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = colors.accent,
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = event.date,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colors.accent,
+                    )
+                    if (!event.imageUrl.isNullOrBlank()) {
+                        Icon(
+                            imageVector = Icons.Outlined.Photo,
+                            contentDescription = "Has photo",
+                            tint = colors.accent,
+                            modifier = Modifier.size(13.dp),
+                        )
+                    }
+                }
+
                 Text(
                     text = event.title,
                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),

@@ -15,6 +15,7 @@ import android.provider.MediaStore
 import androidx.core.content.FileProvider
 import com.chikachi.stagelog.core.designsystem.StageLogThemeMode
 import com.chikachi.stagelog.core.model.EventRecord
+import com.chikachi.stagelog.feature.explore.JapanPrefectureCatalog
 import java.io.File
 import java.io.FileOutputStream
 
@@ -132,7 +133,34 @@ object PosterBitmapRenderer {
 
         val cities = events.mapNotNull { it.city.takeIf { c -> c.isNotBlank() } }.distinct().size
         val venues = events.map { it.venueId.ifBlank { it.venueName } }.distinct().size
-        canvas.drawText("${events.size} 场演出 · $cities 座城市 · $venues 所会场", pad, cursorY, subtitlePaint)
+        val prefectures = events.mapNotNull { ev ->
+            JapanPrefectureCatalog.resolvePrefectureCode(
+                city = ev.city,
+                prefecture = null,
+                country = ev.country,
+                lat = ev.latitude,
+                lon = ev.longitude,
+            )
+        }.distinct().size
+        val topArtist = events
+            .filter { it.artist.isNotBlank() }
+            .groupingBy { it.artist }
+            .eachCount()
+            .maxByOrNull { it.value }
+            ?.key
+            .orEmpty()
+        val subtitleLine = buildList {
+            add("${events.size} 场演出")
+            add("日本 $prefectures/47 制霸")
+            add("$venues 所会场")
+            if (topArtist.isNotBlank()) add("最推 $topArtist")
+        }.joinToString(" · ")
+        canvas.drawText(
+            if (subtitleLine.length > 42) "${subtitleLine.take(41)}…" else subtitleLine,
+            pad,
+            cursorY,
+            subtitlePaint,
+        )
         cursorY += 56f
 
         // Summary KPI Row
@@ -141,7 +169,7 @@ object PosterBitmapRenderer {
         val kpiH = 132f
         val kpis = listOf(
             "TOTAL LIVES" to events.size.toString(),
-            "CITIES" to cities.toString(),
+            "JAPAN 47" to "$prefectures/47",
             "VENUES" to venues.toString(),
         )
         kpis.forEachIndexed { idx, (label, value) ->

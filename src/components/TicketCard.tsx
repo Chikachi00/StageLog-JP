@@ -1,9 +1,10 @@
-import { CloudSun, MapPinned, Pencil, Trash2 } from "lucide-react";
+import { CalendarPlus, CloudSun, Copy, MapPinned, Pencil, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { venues } from "../data/venues";
 import type { EventRecord } from "../types/event";
 import type { CustomVenue } from "../types/venue";
+import { downloadEventIcs } from "../utils/calendarExport";
 import { formatDate, formatEventTimeLabel } from "../utils/dateUtils";
 import { isCustomVenueId, resolveVenueCoordinates } from "../utils/venueSearchUtils";
 import { weatherCodeToKey } from "../utils/weatherUtils";
@@ -16,6 +17,7 @@ interface TicketCardProps {
   weatherError?: string;
   hasSeatMap?: boolean;
   onEdit: (event: EventRecord) => void;
+  onDuplicate?: (event: EventRecord) => void;
   onDelete: (id: string) => void;
   onFetchWeather: (event: EventRecord) => void;
   onViewVenueMap?: (venueId: string) => void;
@@ -64,6 +66,7 @@ export function TicketCard({
   weatherError,
   hasSeatMap,
   onEdit,
+  onDuplicate,
   onDelete,
   onFetchWeather,
   onViewVenueMap,
@@ -158,6 +161,16 @@ export function TicketCard({
           <button className="icon-button" type="button" onClick={() => onEdit(event)}>
             <Pencil size={16} aria-hidden="true" />
             {t("common.edit")}
+          </button>
+          {onDuplicate ? (
+            <button className="icon-button" type="button" onClick={() => onDuplicate(event)}>
+              <Copy size={16} aria-hidden="true" />
+              {t("ticketCard.duplicate", { defaultValue: "复制场次" })}
+            </button>
+          ) : null}
+          <button className="icon-button" type="button" onClick={() => downloadEventIcs(event)}>
+            <CalendarPlus size={16} aria-hidden="true" />
+            {t("ticketCard.addToCalendar", { defaultValue: "加入日历" })}
           </button>
           <button className="icon-button" type="button" onClick={() => onDelete(event.id)}>
             <Trash2 size={16} aria-hidden="true" />

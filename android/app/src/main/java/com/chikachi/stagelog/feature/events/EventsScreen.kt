@@ -56,6 +56,8 @@ fun EventsScreen(
     onAddEvent: () -> Unit,
     onOpenSharePoster: () -> Unit = {},
     onEditEvent: (EventRecord) -> Unit,
+    onDuplicateEvent: (EventRecord) -> Unit = {},
+    onAddToCalendar: (EventRecord) -> Unit = {},
     onDeleteEvent: (String) -> Unit,
     onFetchWeather: (EventRecord) -> Unit,
     onLoadSampleData: () -> Unit,
@@ -276,6 +278,8 @@ fun EventsScreen(
                 TicketStubCard(
                     event = event,
                     onEdit = { onEditEvent(event) },
+                    onDuplicate = { onDuplicateEvent(event) },
+                    onAddToCalendar = { onAddToCalendar(event) },
                     onDelete = { onDeleteEvent(event.id) },
                     onFetchWeather = { onFetchWeather(event) },
                     modifier = Modifier.animateItem(),

@@ -158,6 +158,8 @@ export function CustomVenuesManager({
   const [formValues, setFormValues] = useState<CustomVenueFormState>(emptyForm);
   const [formError, setFormError] = useState("");
   const [isSaving, setIsSaving] = useState(false);
+  const [isCalibrating, setIsCalibrating] = useState(false);
+  const [calibrationStatus, setCalibrationStatus] = useState("");
   const normalizedSearch = normalizeVenueSearchText(search);
 
   const usageByVenueId = useMemo(
@@ -222,6 +224,37 @@ export function CustomVenuesManager({
     setFormValues(emptyForm);
     setFormError("");
     setIsFormOpen(false);
+  };
+
+  const handleCalibrateCoordinates = async () => {
+    const query = [formValues.nameJa || formValues.name, formValues.city].filter(Boolean).join(" ").trim();
+    if (!query || isCalibrating) return;
+    setIsCalibrating(true);
+    setCalibrationStatus("");
+    try {
+      const response = await fetch(`/api/search-venues?q=${encodeURIComponent(query)}`);
+      if (!response.ok) throw new Error("Calibration failed");
+      const data = (await response.json()) as {
+        results?: Array<{ name?: string; city?: string; latitude?: number; longitude?: number }>;
+      };
+      const best = data.results?.[0];
+      if (!best || typeof best.latitude !== "number" || typeof best.longitude !== "number") {
+        setCalibrationStatus("未找到匹配的 Google Maps 坐标");
+        return;
+      }
+      setFormValues((current) => ({
+        ...current,
+        latitude: best.latitude!.toFixed(6),
+        longitude: best.longitude!.toFixed(6),
+        city: best.city || current.city,
+        nameJa: current.nameJa || best.name || current.nameJa,
+      }));
+      setCalibrationStatus(`已校准：${best.name || query}`);
+    } catch {
+      setCalibrationStatus("坐标校准失败，请稍后重试");
+    } finally {
+      setIsCalibrating(false);
+    }
   };
 
   const handleSubmit = async () => {
@@ -360,6 +393,17 @@ export function CustomVenuesManager({
             {t("venueSearch.longitude")}
             <input value={formValues.longitude} onChange={(event) => updateField("longitude", event.target.value)} />
           </label>
+          <div className="custom-venue-form__wide" style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+            <button
+              className="ghost-button"
+              type="button"
+              disabled={isCalibrating || (!formValues.name.trim() && !formValues.nameJa.trim())}
+              onClick={() => void handleCalibrateCoordinates()}
+            >
+              {isCalibrating ? "校准中..." : "📍 Google 一键校准坐标"}
+            </button>
+            {calibrationStatus ? <small style={{ color: "var(--accent, #c84b31)" }}>{calibrationStatus}</small> : null}
+          </div>
           <label>
             {t("venues.category")}
             <select value={formValues.category} onChange={(event) => updateField("category", event.target.value)}>
