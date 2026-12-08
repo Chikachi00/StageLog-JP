@@ -45,18 +45,28 @@ function normalizeTime(raw) {
   return `${pad2(h % 24)}:${pad2(min)}`;
 }
 
+function normalizeFullWidth(text) {
+  return text
+    .replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0))
+    .replace(/：/g, ":")
+    .replace(/／/g, "/");
+}
+
 function htmlToStructuredLines(html) {
   // Keep block boundaries as newlines so key/value structures (dt/dd, th/td, headings) stay intact
   const cleaned = html
     .replace(/<script[\s\S]*?<\/script>/gi, "\n")
     .replace(/<style[\s\S]*?<\/style>/gi, "\n")
     .replace(/<noscript[\s\S]*?<\/noscript>/gi, "\n")
+    .replace(/<svg[\s\S]*?<\/svg>/gi, "\n")
+    .replace(/<nav[\s\S]*?<\/nav>/gi, "\n")
+    .replace(/<footer[\s\S]*?<\/footer>/gi, "\n")
     .replace(/<!--[\s\S]*?-->/g, "\n")
     .replace(/<\/(tr|p|div|li|dt|dd|th|td|h[1-6]|section|article|header|footer)>/gi, "\n")
     .replace(/<br\s*\/?>/gi, "\n")
     .replace(/<[^>]+>/g, " ");
 
-  return decodeHtmlEntities(cleaned)
+  return normalizeFullWidth(decodeHtmlEntities(cleaned))
     .replace(/\u3000/g, " ")
     .replace(/[ \t\r]+/g, " ")
     .split("\n")
@@ -167,26 +177,76 @@ function extractLabeledValue(linesText, labelRegex) {
   return "";
 }
 
-function extractPerformanceDates(text) {
+function expandDateRange(startIso, endIso, maxDays = 60) {
+  const startDt = new Date(`${startIso}T00:00:00Z`);
+  const endDt = new Date(`${endIso}T00:00:00Z`);
+  if (Number.isNaN(startDt.getTime()) || Number.isNaN(endDt.getTime())) return [];
+  const diffDays = Math.round((endDt - startDt) / 86400000);
+  if (diffDays < 0 || diffDays > maxDays) return [];
+  const out = [];
+  for (let i = 0; i <= diffDays; i++) {
+    const dt = new Date(startDt.getTime() + i * 86400000);
+    out.push(`${dt.getUTCFullYear()}-${pad2(dt.getUTCMonth() + 1)}-${pad2(dt.getUTCDate())}`);
+  }
+  return out;
+}
+
+function extractPerformanceDates(rawText) {
+  const text = normalizeFullWidth(rawText);
   const scored = new Map();
   const addDate = (iso, score) => {
     const prev = scored.get(iso) ?? -999;
     if (score > prev) scored.set(iso, score);
   };
 
+  const negativeRe = /(お知らせ|NEWS|更新|公開|掲載|発売|受付|抽選|締切|先行|販売|当落|入金|発券|申込|応募|物販|グッズ|Copyright|©|配信期間|アーカイブ)/i;
+  const positiveRe = /(公演|日程|日時|開催|開場|開演|OPEN|START|DAY\s*\d|マチネ|ソワレ|SCHEDULE|DATE|公演期間|スケジュール|東京公演|大阪公演|愛知公演|福岡公演|千秋楽|初日)/i;
+
   const scoreContext = (idx) => {
-    const start = Math.max(0, idx - 60);
-    const end = Math.min(text.length, idx + 80);
-    const ctx = text.slice(start, end);
+    // Immediate line / ±28 chars has strongest signal (especially for disqualifying lottery/news dates)
+    const lineStart = Math.max(0, text.lastIndexOf("\n", idx) + 1);
+    const lineEndIdx = text.indexOf("\n", idx);
+    const lineEnd = lineEndIdx === -1 ? text.length : lineEndIdx;
+    const sameLine = text.slice(lineStart, lineEnd);
+    const nearCtx = text.slice(Math.max(0, idx - 32), Math.min(text.length, idx + 48));
+    const wideCtx = text.slice(Math.max(0, idx - 90), Math.min(text.length, idx + 90));
+
     let score = 0;
-    if (/(公演|日程|日時|開催|開場|開演|OPEN|START|DAY\s*\d|マチネ|ソワレ|SCHEDULE|DATE|公演期間)/i.test(ctx)) score += 6;
-    if (/[（(][月火水木金土日](?:・祝)?[)）]/.test(ctx)) score += 3;
-    if (/(お知らせ|NEWS|更新|公開|発売|受付|抽選|締切|先行|販売|当落|入金|Copyright|©)/i.test(ctx)) score -= 6;
+    if (negativeRe.test(sameLine) || negativeRe.test(nearCtx)) return -15;
+    if (positiveRe.test(sameLine)) score += 8;
+    else if (positiveRe.test(wideCtx)) score += 5;
+    if (/[（(][月火水木金土日](?:・祝)?[)）]/.test(nearCtx)) score += 3;
+    if (negativeRe.test(wideCtx)) score -= 4;
     return score;
   };
 
-  const fullDateRegex = /(20\d{2})\s*[年./\-]\s*(\d{1,2})\s*[月./\-]\s*(\d{1,2})\s*日?/g;
+  // 1) Full-year ranges: 2026年5月3日(日)～2026年5月17日(日) / 2026年5月3日(日)～5月17日(日) / 2026.5.3～17
+  const fullRangeRegex =
+    /(20\d{2})\s*[年./\-]\s*(\d{1,2})\s*[月./\-]\s*(\d{1,2})\s*日?(?:\s*[（(][^）)]{1,6}[)）])?\s*[〜～~\-–—]\s*(?:(20\d{2})\s*[年./\-]\s*)?(?:(\d{1,2})\s*[月./\-]\s*)?(\d{1,2})\s*日?(?:\s*[（(][^）)]{1,6}[)）])?/g;
   const fullDates = [];
+  for (const m of text.matchAll(fullRangeRegex)) {
+    const sy = Number(m[1]);
+    const sm = Number(m[2]);
+    const sd = Number(m[3]);
+    const ey = m[4] ? Number(m[4]) : sy;
+    const em = m[5] ? Number(m[5]) : sm;
+    const ed = Number(m[6]);
+    const sc = scoreContext(m.index ?? 0);
+    if (sc < 0) continue;
+    const startIso = `${sy}-${pad2(sm)}-${pad2(sd)}`;
+    const resolvedEy = !m[4] && em < sm ? sy + 1 : ey;
+    const endIso = `${resolvedEy}-${pad2(em)}-${pad2(ed)}`;
+    const expanded = expandDateRange(startIso, endIso, 60);
+    for (const iso of expanded) {
+      addDate(iso, sc + 4);
+    }
+    if (expanded.length > 0) {
+      fullDates.push({ y: sy, mo: sm, d: sd, index: m.index ?? 0, score: sc + 4 });
+    }
+  }
+
+  // 2) Individual full dates: 2026年5月3日 / 2026.05.03 / 2026/5/3
+  const fullDateRegex = /(20\d{2})\s*[年./\-]\s*(\d{1,2})\s*[月./\-]\s*(\d{1,2})\s*日?/g;
   for (const m of text.matchAll(fullDateRegex)) {
     const y = Number(m[1]);
     const mo = Number(m[2]);
@@ -199,46 +259,46 @@ function extractPerformanceDates(text) {
     }
   }
 
-  // Multi-day ranges like 2026年5月3日(日)～5月6日(水) or 2026年5月3日～6日
-  const rangeRegex =
-    /(20\d{2})\s*[年./\-]\s*(\d{1,2})\s*[月./\-]\s*(\d{1,2})\s*日?(?:\s*[（(][^）)]{1,6}[)）])?\s*[〜～~\-–—]\s*(?:(\d{1,2})\s*[月./\-]\s*)?(\d{1,2})\s*日?/g;
-  for (const m of text.matchAll(rangeRegex)) {
-    const y = Number(m[1]);
-    const sm = Number(m[2]);
-    const sd = Number(m[3]);
-    const em = m[4] ? Number(m[4]) : sm;
-    const ed = Number(m[5]);
-    const sc = scoreContext(m.index ?? 0) + 3;
-    const startDt = new Date(Date.UTC(y, sm - 1, sd));
-    const endDt = new Date(Date.UTC(y, em - 1, ed));
-    const diffDays = Math.round((endDt - startDt) / 86400000);
-    if (diffDays >= 0 && diffDays <= 21) {
-      for (let i = 0; i <= diffDays; i++) {
-        const dt = new Date(startDt.getTime() + i * 86400000);
-        const iso = `${dt.getUTCFullYear()}-${pad2(dt.getUTCMonth() + 1)}-${pad2(dt.getUTCDate())}`;
-        addDate(iso, sc);
-      }
-    }
-  }
-
-  // Month/Day without year when a clear year anchor exists in the page
+  // Infer anchor year from highest-scoring performance date or explicit year heading
   const anchorYear =
-    fullDates.sort((a, b) => b.score - a.score)[0]?.y ||
+    fullDates.filter((d) => d.score >= 0).sort((a, b) => b.score - a.score)[0]?.y ||
     Number(text.match(/(202\d)\s*年/)?.[1]) ||
     new Date().getFullYear();
 
+  // 3) Yearless M/D ranges (very common on stage-play schedules: 5月3日(日)～5月17日(日) or 5/3(日)～17(日))
+  const mdRangeRegex =
+    /(?:^|[^\d])(\d{1,2})\s*[月/]\s*(\d{1,2})\s*日?(?:\s*[（(][月火水木金土日](?:・祝)?[)）])?\s*[〜～~\-–—]\s*(?:(\d{1,2})\s*[月/]\s*)?(\d{1,2})\s*日?(?:\s*[（(][月火水木金土日](?:・祝)?[)）])?/g;
+  for (const m of text.matchAll(mdRangeRegex)) {
+    const sm = Number(m[1]);
+    const sd = Number(m[2]);
+    const em = m[3] ? Number(m[3]) : sm;
+    const ed = Number(m[4]);
+    if (sm < 1 || sm > 12 || sd < 1 || sd > 31 || em < 1 || em > 12 || ed < 1 || ed > 31) continue;
+    const sc = scoreContext(m.index ?? 0);
+    if (sc < 0) continue;
+    const startIso = `${anchorYear}-${pad2(sm)}-${pad2(sd)}`;
+    const endYear = em < sm ? anchorYear + 1 : anchorYear;
+    const endIso = `${endYear}-${pad2(em)}-${pad2(ed)}`;
+    for (const iso of expandDateRange(startIso, endIso, 60)) {
+      addDate(iso, sc + 3);
+    }
+  }
+
+  // 4) Single yearless M/D with Japanese weekday: 5月3日(日) or 5/3(日)
   const mdRegex = /(?:^|[^\d])(\d{1,2})\s*[月/]\s*(\d{1,2})\s*日?\s*[（(][月火水木金土日](?:・祝)?[)）]/g;
   for (const m of text.matchAll(mdRegex)) {
     const mo = Number(m[1]);
     const d = Number(m[2]);
     if (mo >= 1 && mo <= 12 && d >= 1 && d <= 31) {
+      const sc = scoreContext(m.index ?? 0);
+      if (sc < 0) continue;
       const iso = `${anchorYear}-${pad2(mo)}-${pad2(d)}`;
-      addDate(iso, scoreContext(m.index ?? 0) + 2);
+      addDate(iso, sc + 2);
     }
   }
 
-  const positive = [...scored.entries()].filter(([, sc]) => sc >= 1).sort((a, b) => b[1] - a[1]);
-  const chosen = positive.length > 0 ? positive : [...scored.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6);
+  const positive = [...scored.entries()].filter(([, sc]) => sc >= 2).sort((a, b) => b[1] - a[1]);
+  const chosen = positive.length > 0 ? positive : [...scored.entries()].filter(([, sc]) => sc >= 0).sort((a, b) => b[1] - a[1]).slice(0, 6);
   return [...new Set(chosen.map(([iso]) => iso))].sort();
 }
 
@@ -383,6 +443,42 @@ async function callGeminiModel(apiKey, modelName, prompt, signal, useThinkingBud
   );
 }
 
+function buildGeminiContext(rawText, maxChars = 18000) {
+  const text = normalizeFullWidth(rawText);
+  if (text.length <= maxChars) return text;
+
+  const chunks = [];
+  const ranges = [[0, Math.min(3600, text.length)]];
+  const anchorRe = /(?:公演日程|公演期間|公演概要|スケジュール|開催日時|日時|会場|劇場|出演|キャスト|開演|開場|東京公演|大阪公演|SCHEDULE|TICKET|VENUE|CAST)/gi;
+  for (const m of text.matchAll(anchorRe)) {
+    const idx = m.index ?? 0;
+    const s = Math.max(0, idx - 300);
+    const e = Math.min(text.length, idx + 1500);
+    ranges.push([s, e]);
+    if (ranges.length >= 16) break;
+  }
+
+  // Merge overlapping intervals
+  ranges.sort((a, b) => a[0] - b[0]);
+  const merged = [];
+  for (const [s, e] of ranges) {
+    if (merged.length === 0 || s > merged[merged.length - 1][1]) {
+      merged.push([s, e]);
+    } else {
+      merged[merged.length - 1][1] = Math.max(merged[merged.length - 1][1], e);
+    }
+  }
+
+  let total = 0;
+  for (const [s, e] of merged) {
+    if (total >= maxChars) break;
+    const piece = text.slice(s, Math.min(e, s + (maxChars - total)));
+    chunks.push(piece);
+    total += piece.length;
+  }
+  return chunks.join("\n...\n");
+}
+
 async function extractWithGemini(url, pageText) {
   const apiKey = (process.env.GEMINI_API_KEY || process.env.GOOGLE_AI_API_KEY || "").trim();
   if (!apiKey) return { result: null, status: "no-key", model: "" };
@@ -390,17 +486,20 @@ async function extractWithGemini(url, pageText) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 8500);
   try {
-    const prompt = `You are a Japanese live concert & stage-play event data extractor.
+    const focusedContent = buildGeminiContext(pageText, 18000);
+    const prompt = `You are a Japanese live concert & stage-play (舞台・ミュージカル) event data extractor.
 Extract structured event details from the following webpage text (${url}).
 Rules:
-1. "dates": array of ALL actual performance dates in YYYY-MM-DD format (expand date ranges like 5/3~5/5 into individual days). STRICTLY IGNORE news post dates, ticket sale/lottery deadlines, and copyright years.
-2. "artist": main artist, band, idol group, or for stage plays / ensembles join up to 8 key cast names with " / ".
-3. "venueName": official Japanese venue name (e.g. 東京ドーム, Zepp DiverCity (TOKYO), 天王洲 銀河劇場), without postal code or address clutter.
-4. "doorsOpenTime" and "startTime": 24-hour HH:mm format (empty string if not found).
-5. Return ONLY valid JSON with keys: title, artist, dates, doorsOpenTime, startTime, venueName, city.
+1. "dates": array of actual performance dates in YYYY-MM-DD format.
+2. "dateRanges": array of [startDate, endDate] pairs (YYYY-MM-DD) for multi-day stage play runs (e.g. 2026年5月3日〜5月17日 -> [["2026-05-03","2026-05-17"]], or Tokyo + Osaka runs -> two pairs). If a M/D date omits the year, infer the year from the page's event/header year.
+3. STRICTLY EXCLUDE news/article post dates (お知らせ/NEWS/更新日), ticket sale/lottery/application/payment deadlines (発売日/先行/抽選/受付/締切/当落/入金/発券), merchandise dates, and copyright years.
+4. "artist": main artist, band, idol group, or for stage plays / ensembles join up to 8 key cast names with " / ".
+5. "venueName": official Japanese venue/theater name (e.g. 東京ドーム, Zepp DiverCity (TOKYO), 天王洲 銀河劇場), without postal code or address clutter.
+6. "doorsOpenTime" and "startTime": 24-hour HH:mm format (empty string if not found).
+7. Return ONLY valid JSON with keys: title, artist, dates, dateRanges, doorsOpenTime, startTime, venueName, city.
 
 Webpage content:
-${pageText.slice(0, 12000)}`;
+${focusedContent}`;
 
     let modelName = cachedGeminiModel || "gemini-flash-latest";
     let res = await callGeminiModel(apiKey, modelName, prompt, controller.signal, true);
@@ -436,9 +535,25 @@ ${pageText.slice(0, 12000)}`;
     if (!rawJson) return { result: null, status: "empty-response", model: modelName };
     const cleanedJson = rawJson.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "");
     const parsed = JSON.parse(cleanedJson);
-    const dates = Array.isArray(parsed.dates)
-      ? [...new Set(parsed.dates.filter((d) => typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d)))].sort()
+    const directDates = Array.isArray(parsed.dates)
+      ? parsed.dates.filter((d) => typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d))
       : [];
+    const rangeDates = Array.isArray(parsed.dateRanges)
+      ? parsed.dateRanges.flatMap((pair) => {
+          if (
+            Array.isArray(pair) &&
+            pair.length >= 2 &&
+            typeof pair[0] === "string" &&
+            typeof pair[1] === "string" &&
+            /^\d{4}-\d{2}-\d{2}$/.test(pair[0]) &&
+            /^\d{4}-\d{2}-\d{2}$/.test(pair[1])
+          ) {
+            return expandDateRange(pair[0], pair[1], 60);
+          }
+          return [];
+        })
+      : [];
+    const dates = [...new Set([...directDates, ...rangeDates])].sort();
     return {
       status: "ok",
       model: modelName,
@@ -580,11 +695,11 @@ export default async function handler(req, res) {
     let heuristicVenue = ld?.venueName || extractVenueName(html, structuredFromHtml);
     let heuristicArtist = ld?.artist || extractCastNames(html, structuredFromHtml);
 
-    // If page looks JS-rendered or missed core fields, render via free Jina Reader SPA proxy
+    // If page looks JS-rendered or missed core fields (especially performance dates), render via free Jina Reader SPA proxy
     let combinedText = structuredFromHtml;
     const needsSpaRender =
       structuredFromHtml.length < 400 ||
-      (!heuristicVenue && heuristicDates.length === 0) ||
+      heuristicDates.length === 0 ||
       (!heuristicTimes.startTime && !heuristicVenue);
 
     if (needsSpaRender) {
@@ -609,13 +724,16 @@ export default async function handler(req, res) {
       combinedText.length > 60 ? await extractWithGemini(finalUrl, combinedText) : { result: null, status: "short-text" };
     const aiResult = aiExtraction.result;
 
-    const allDates = [
-      ...new Set([
-        ...(aiResult?.dates || []),
-        ...(ld?.date ? [ld.date] : []),
-        ...heuristicDates,
-      ]),
-    ].sort();
+    // Trust Gemini dates exclusively when present so dirty heuristic/news/lottery dates never pollute the result
+    const aiDates = aiResult?.dates?.length ? aiResult.dates : [];
+    const allDates = aiDates.length > 0
+      ? [...new Set(aiDates)].sort()
+      : [
+          ...new Set([
+            ...(ld?.date ? [ld.date] : []),
+            ...heuristicDates,
+          ]),
+        ].sort();
 
     const today = new Date().toISOString().slice(0, 10);
     const chosenDate = allDates.find((d) => d >= today) || allDates[0] || "";
