@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { BarChart3, CalendarDays, Clock3, LineChart, Map, MapPinned, Plus, Sparkles } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { EventList } from "./components/EventList";
@@ -640,7 +640,7 @@ function App() {
     initialEventFormSession?.mode === "edit" ? initialEventFormSession.editingEventId : null,
   );
   const eventFormSessionRef = useRef<EventFormSession | null>(initialEventFormSession);
-  const eventFormRef = useRef<HTMLDivElement | null>(null);
+  const eventDrawerRef = useRef<HTMLDialogElement | null>(null);
   const [eventFormPreset, setEventFormPreset] = useState<EventFormPreset | null>(null);
   const [eventFormFocusRequestId, setEventFormFocusRequestId] = useState(0);
   const [editingApplication, setEditingApplication] = useState<TicketApplication | null>(null);
@@ -659,20 +659,9 @@ function App() {
   const [notice, setNotice] = useState<string>("");
   const [isSharePosterOpen, setIsSharePosterOpen] = useState(false);
 
-  const scrollToEventForm = useCallback(() => {
+  const requestEventFormFocus = () => {
     setEventFormFocusRequestId((current) => current + 1);
-
-    requestAnimationFrame(() => {
-      const prefersReducedMotion =
-        typeof window !== "undefined" &&
-        window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-      eventFormRef.current?.scrollIntoView({
-        behavior: prefersReducedMotion ? "auto" : "smooth",
-        block: "start",
-      });
-    });
-  }, []);
+  };
   const eventSourceTicketId =
     eventFormPreset?.sourceTicketId ??
     (eventFormSession?.mode === "new" ? eventFormSession.sourceTicketId : undefined);
@@ -1195,6 +1184,31 @@ function App() {
     setTicketFormSession(null);
   };
 
+  const closeEventDrawer = () => {
+    setEditingEvent(null);
+    setEditingEventId(null);
+    setEventFormPreset(null);
+    setEventFormSession(null);
+    setActiveView("events");
+  };
+
+  const isEventDrawerOpen = activeView === "add";
+
+  useLayoutEffect(() => {
+    const drawer = eventDrawerRef.current;
+    if (!isEventDrawerOpen || !drawer) return;
+
+    const page = document.documentElement;
+    const previousOverflow = page.style.overflow;
+    page.style.overflow = "hidden";
+    drawer.showModal();
+
+    return () => {
+      page.style.overflow = previousOverflow;
+      drawer.close();
+    };
+  }, [isEventDrawerOpen]);
+
   const handleEdit = (event: EventRecord) => {
     const session = createEditEventFormSession(event.id);
     saveEventFormSession(session);
@@ -1510,7 +1524,7 @@ function App() {
 
       if (linkedEvent) {
         handleEdit(linkedEvent);
-        scrollToEventForm();
+        requestEventFormFocus();
       }
 
       setNotice(t("notice.alreadyCreated"));
@@ -1571,7 +1585,7 @@ function App() {
     setEventFormPreset(preset);
     setActiveView("add");
     setNotice("");
-    scrollToEventForm();
+    requestEventFormFocus();
   };
 
   const handleImportLocalTicketsToCloud = async () => {
@@ -2185,69 +2199,66 @@ function App() {
               />
             </Suspense>
           ) : null}
-
-          {activeView === "add" ? (
-            <div
-              className="slide-over-backdrop"
-              role="dialog"
-              aria-modal="true"
-              onClick={(event) => {
-                if (event.target === event.currentTarget) {
-                  setEditingEvent(null);
-                  setEditingEventId(null);
-                  setEventFormPreset(null);
-                  setEventFormSession(null);
-                  setActiveView("events");
-                }
-              }}
-            >
-              <div ref={eventFormRef} className="slide-over-panel event-form-anchor">
-                {isEditingEventLoading ? (
-                  <ViewSkeleton variant="form" label={t("auth.loadingCloudEvents")} />
-                ) : isEditingEventMissing ? (
-                  <section className="empty-state">
-                    <h2>{t("eventForm.notFound")}</h2>
-                  </section>
-                ) : (
-                  <Suspense fallback={<ViewSkeleton variant="form" label={t("nav.add")} />}>
-                    <EventForm
-                      customVenues={customVenues}
-                      draftKeyOverride={
-                        eventSourceTicketId ? getEventFromTicketDraftKey(eventSourceTicketId) : undefined
-                      }
-                      editingEvent={currentEditingEvent}
-                      eventPreset={eventFormPreset}
-                      events={events}
-                      focusRequestId={eventFormFocusRequestId}
-                      initialFocus={eventSourceTicketId ? "title" : null}
-                      isSaving={isSavingEvent}
-                      useCloudImages={isCloudMode}
-                      venues={venues}
-                      onCreateCustomVenue={handleCreateCustomVenue}
-                      onCancelEditing={() => {
-                        if (eventFormSession?.mode === "edit") {
-                          clearDraft(getEventDraftKey(eventFormSession.editingEventId));
-                        } else {
-                          clearDraft(getEventDraftKey());
-                        }
-                        if (eventSourceTicketId) {
-                          clearDraft(getEventFromTicketDraftKey(eventSourceTicketId));
-                        }
-                        setEditingEvent(null);
-                        setEditingEventId(null);
-                        setEventFormPreset(null);
-                        setEventFormSession(null);
-                        setActiveView("events");
-                      }}
-                      onSave={handleSaveEvent}
-                    />
-                  </Suspense>
-                )}
-              </div>
-            </div>
-          ) : null}
         </div>
       </main>
+
+      <dialog
+        ref={eventDrawerRef}
+        className="slide-over-backdrop"
+        aria-label={t(editingEventId ? "eventForm.edit" : "eventForm.add")}
+        onCancel={(event) => {
+          event.preventDefault();
+          closeEventDrawer();
+        }}
+        onClick={(event) => {
+          if (event.target === event.currentTarget) closeEventDrawer();
+        }}
+      >
+        {isEventDrawerOpen ? (
+          <div className="slide-over-panel">
+            {isEditingEventLoading ? (
+              <ViewSkeleton variant="form" label={t("auth.loadingCloudEvents")} />
+            ) : isEditingEventMissing ? (
+              <section className="empty-state">
+                <h2>{t("eventForm.notFound")}</h2>
+                <button className="ghost-button" type="button" onClick={closeEventDrawer}>
+                  {t("common.cancel")}
+                </button>
+              </section>
+            ) : (
+              <Suspense fallback={<ViewSkeleton variant="form" label={t("nav.add")} />}>
+                <EventForm
+                  customVenues={customVenues}
+                  draftKeyOverride={
+                    eventSourceTicketId ? getEventFromTicketDraftKey(eventSourceTicketId) : undefined
+                  }
+                  editingEvent={currentEditingEvent}
+                  eventPreset={eventFormPreset}
+                  events={events}
+                  focusRequestId={eventFormFocusRequestId}
+                  initialFocus={eventSourceTicketId ? "title" : null}
+                  isSaving={isSavingEvent}
+                  useCloudImages={isCloudMode}
+                  venues={venues}
+                  onCreateCustomVenue={handleCreateCustomVenue}
+                  onCancelEditing={() => {
+                    if (eventFormSession?.mode === "edit") {
+                      clearDraft(getEventDraftKey(eventFormSession.editingEventId));
+                    } else {
+                      clearDraft(getEventDraftKey());
+                    }
+                    if (eventSourceTicketId) {
+                      clearDraft(getEventFromTicketDraftKey(eventSourceTicketId));
+                    }
+                    closeEventDrawer();
+                  }}
+                  onSave={handleSaveEvent}
+                />
+              </Suspense>
+            )}
+          </div>
+        ) : null}
+      </dialog>
 
       <Toast message={notice} onDismiss={() => setNotice("")} />
     </div>

@@ -1264,21 +1264,38 @@ body,
 }
 
 /* 4. Right-Side Slide-over Drawer for EventForm (Linear / Notion style) */
+/* The modal is in the browser top layer, outside the view's stacking context. */
 .slide-over-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 90;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  background: transparent;
+  color: inherit;
+}
+
+.slide-over-backdrop[open] {
   display: flex;
   justify-content: flex-end;
+}
+
+.slide-over-backdrop::backdrop {
   background: rgba(13, 13, 15, 0.42);
   backdrop-filter: blur(4px);
   animation: slideOverFadeIn 180ms ease-out;
 }
 
 .slide-over-panel {
-  width: min(520px, 100vw);
-  height: 100dvh;
+  width: min(520px, 100%);
+  height: 100%;
   overflow-y: auto;
+  overscroll-behavior-y: contain;
   background: var(--surface);
   border-left: 1px solid var(--line);
   box-shadow: -16px 0 48px rgba(0, 0, 0, 0.18);
@@ -1334,11 +1351,18 @@ body,
   }
 
   .slide-over-panel {
-    width: 100vw;
+    width: 100%;
     border-left: 0;
   }
 
   .slide-over-panel .event-form {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .slide-over-backdrop::backdrop,
+  .slide-over-panel {
+    animation: none;
   }
 }
