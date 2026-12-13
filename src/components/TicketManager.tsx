@@ -1,5 +1,5 @@
 import { Pencil, PlusCircle, Search, TicketCheck, Trash2 } from "lucide-react";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { CustomVenueInput } from "../services/customVenueService";
 import type { EventRecord, Venue } from "../types/event";
@@ -102,7 +102,38 @@ export function TicketManager({
   const [selectedGroupKey, setSelectedGroupKey] = useState("");
   const [initialFocus, setInitialFocus] = useState<TicketFormFocusTarget | null>(null);
   const [focusRequestId, setFocusRequestId] = useState(0);
-  const ticketFormRef = useRef<HTMLDivElement | null>(null);
+  const [isDrawerOpenManual, setIsDrawerOpenManual] = useState(false);
+  const ticketDrawerRef = useRef<HTMLDialogElement | null>(null);
+  const isTicketDrawerOpen =
+    isDrawerOpenManual ||
+    Boolean(editingApplication) ||
+    Boolean(roundPreset) ||
+    isEditingApplicationLoading ||
+    isEditingApplicationMissing;
+
+  const closeTicketDrawer = useCallback(() => {
+    setIsDrawerOpenManual(false);
+    onCancelEditing();
+  }, [onCancelEditing]);
+
+  useLayoutEffect(() => {
+    const drawer = ticketDrawerRef.current;
+    if (!isTicketDrawerOpen || !drawer) return;
+
+    const page = document.documentElement;
+    const previousOverflow = page.style.overflow;
+    page.style.overflow = "hidden";
+    if (!drawer.open) {
+      drawer.showModal();
+    }
+
+    return () => {
+      page.style.overflow = previousOverflow;
+      if (drawer.open) {
+        drawer.close();
+      }
+    };
+  }, [isTicketDrawerOpen]);
   const filteredApplications = useMemo(() => {
     const search = filters.search.trim().toLowerCase();
 
@@ -127,32 +158,22 @@ export function TicketManager({
     () => allGroups.find((group) => group.key === selectedGroupKey) ?? null,
     [allGroups, selectedGroupKey],
   );
-  const scrollToTicketForm = useCallback((focusTarget: TicketFormFocusTarget) => {
+  const openTicketDrawer = useCallback((focusTarget: TicketFormFocusTarget) => {
     setInitialFocus(focusTarget);
     setFocusRequestId((current) => current + 1);
-
-    requestAnimationFrame(() => {
-      const prefersReducedMotion =
-        typeof window !== "undefined" &&
-        window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-      ticketFormRef.current?.scrollIntoView({
-        behavior: prefersReducedMotion ? "auto" : "smooth",
-        block: "start",
-      });
-    });
+    setIsDrawerOpenManual(true);
   }, []);
   const handleStartNewTicket = () => {
     onStartNewTicket();
-    scrollToTicketForm("eventTitle");
+    openTicketDrawer("eventTitle");
   };
   const handleAddRound = (preset: TicketRoundPreset) => {
     onAddRoundToGroup(preset);
-    scrollToTicketForm("roundName");
+    openTicketDrawer("roundName");
   };
   const handleEditRound = (application: TicketApplication) => {
     onEdit(application);
-    scrollToTicketForm("roundName");
+    openTicketDrawer("roundName");
   };
 
   return (
@@ -202,37 +223,57 @@ export function TicketManager({
         </div>
       </section>
 
-      <div ref={ticketFormRef} className="ticket-form-anchor">
-        {isEditingApplicationLoading ? (
-          <section className="empty-state">
-            <h2>{t("tickets.loadingCloudTickets")}</h2>
-          </section>
-        ) : isEditingApplicationMissing ? (
-          <section className="empty-state">
-            <h2>{t("tickets.notFound")}</h2>
-          </section>
-        ) : (
-          <TicketApplicationForm
-            customVenues={customVenues}
-            editingApplication={editingApplication}
-            focusRequestId={focusRequestId}
-            initialFocus={initialFocus}
-            roundPreset={roundPreset}
-            events={events}
-            ticketApplications={applications}
-            venues={venues}
-            onCreateCustomVenue={onCreateCustomVenue}
-            onCancel={onCancelEditing}
-            onSave={async (values, options) => {
-              await onSave(values, editingApplication, options);
+      <dialog
+        ref={ticketDrawerRef}
+        className="slide-over-backdrop"
+        aria-label={t(editingApplication ? "tickets.editApplication" : "tickets.addApplication")}
+        onCancel={(event) => {
+          event.preventDefault();
+          closeTicketDrawer();
+        }}
+        onMouseDown={(event) => {
+          if (event.target === event.currentTarget) closeTicketDrawer();
+        }}
+      >
+        {isTicketDrawerOpen ? (
+          <div className="slide-over-panel">
+            {isEditingApplicationLoading ? (
+              <section className="empty-state">
+                <h2>{t("tickets.loadingCloudTickets")}</h2>
+              </section>
+            ) : isEditingApplicationMissing ? (
+              <section className="empty-state">
+                <h2>{t("tickets.notFound")}</h2>
+                <button className="ghost-button" type="button" onClick={closeTicketDrawer}>
+                  {t("common.cancel")}
+                </button>
+              </section>
+            ) : (
+              <TicketApplicationForm
+                customVenues={customVenues}
+                editingApplication={editingApplication}
+                focusRequestId={focusRequestId}
+                initialFocus={initialFocus}
+                roundPreset={roundPreset}
+                events={events}
+                ticketApplications={applications}
+                venues={venues}
+                onCreateCustomVenue={onCreateCustomVenue}
+                onCancel={closeTicketDrawer}
+                onSave={async (values, options) => {
+                  await onSave(values, editingApplication, options);
 
-              if (options?.addAnother) {
-                scrollToTicketForm("roundName");
-              }
-            }}
-          />
-        )}
-      </div>
+                  if (options?.addAnother) {
+                    openTicketDrawer("roundName");
+                  } else {
+                    setIsDrawerOpenManual(false);
+                  }
+                }}
+              />
+            )}
+          </div>
+        ) : null}
+      </dialog>
 
       <div className="section-heading">
         <div>

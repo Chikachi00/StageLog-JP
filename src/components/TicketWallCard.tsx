@@ -1,4 +1,4 @@
-import { Edit3 } from "lucide-react";
+import { Edit3, Image as ImageIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { EventRecord } from "../types/event";
 import { formatDate, formatEventTimeLabel } from "../utils/dateUtils";
@@ -13,14 +13,13 @@ const getToday = () => new Date().toISOString().slice(0, 10);
 export function TicketWallCard({ event, onEdit }: TicketWallCardProps) {
   const { t } = useTranslation();
   const isUpcoming = event.date > getToday();
-  const location = [event.venueName, event.city, event.country].filter(Boolean).join(" / ");
-  const recordCode = event.id.replace(/[^a-zA-Z0-9]/g, "").slice(0, 6).toUpperCase() || "STAGE";
+  const location = [event.venueName, event.city].filter(Boolean).join(" · ");
   const timeLabel = formatEventTimeLabel(event.doorsOpenTime, event.startTime, {
     doors: t("eventTime.doors"),
     start: t("eventTime.start"),
   });
   const temperature =
-    typeof event.weather?.temperature === "number" ? `${event.weather.temperature.toFixed(1)}\u00b0C` : "";
+    typeof event.weather?.temperature === "number" ? `${event.weather.temperature.toFixed(1)}°C` : "";
 
   const handleEdit = () => onEdit(event);
   const transitionName = `ticket-${event.id.replace(/[^a-zA-Z0-9_-]/g, "")}`;
@@ -28,7 +27,7 @@ export function TicketWallCard({ event, onEdit }: TicketWallCardProps) {
   return (
     <article
       aria-label={event.title}
-      className={`ticket-wall-card ${isUpcoming ? "ticket-wall-card--upcoming" : "ticket-wall-card--completed"}`}
+      className={`ticket-wall-card ticket-wall-card--v2 ${isUpcoming ? "ticket-wall-card--upcoming" : "ticket-wall-card--completed"}`}
       role="button"
       style={{ viewTransitionName: transitionName }}
       tabIndex={0}
@@ -40,39 +39,41 @@ export function TicketWallCard({ event, onEdit }: TicketWallCardProps) {
         }
       }}
     >
-      <div className="ticket-wall-card__main">
-        <span className="ticket-wall-card__date">{formatDate(event.date)}</span>
-        <h3 className="ticket-wall-card__title">{event.title}</h3>
-        <p className="ticket-wall-card__artist">{event.artist}</p>
-        <p className="ticket-wall-card__venue">{location || t("common.noData")}</p>
-        <div className="ticket-wall-card__badges">
-          {timeLabel ? <span>{timeLabel}</span> : null}
-          {temperature ? <span>{temperature}</span> : null}
+      <div className="ticket-wall-v2__top">
+        <span className="ticket-wall-v2__date tabular-nums">{formatDate(event.date)}</span>
+        <div className="ticket-wall-v2__right">
+          {event.imageUrl ? (
+            <span className="ticket-v2__photo-dot" title={t("eventForm.image")}>
+              <ImageIcon size={12} aria-hidden="true" />
+            </span>
+          ) : null}
+          <span className={`ticket-wall-v2__status ${isUpcoming ? "is-upcoming" : ""}`}>
+            {isUpcoming ? t("timeline.upcoming") : t("timeline.completed")}
+          </span>
         </div>
       </div>
 
-      <aside className="ticket-wall-card__stub">
-        <span className="ticket-wall-card__status">
-          {isUpcoming ? t("timeline.upcoming") : t("timeline.completed")}
-        </span>
-        <div className="ticket-wall-card__barcode" aria-hidden="true">
-          {Array.from({ length: 16 }, (_, index) => (
-            <span key={index} />
-          ))}
+      <h3 className="ticket-wall-v2__title">{event.title}</h3>
+      <p className="ticket-wall-v2__artist">{event.artist}</p>
+      <p className="ticket-wall-v2__venue">{location || t("common.noData")}</p>
+
+      <div className="ticket-wall-v2__footer">
+        <div className="ticket-wall-v2__meta tabular-nums">
+          {timeLabel ? <span>{timeLabel}</span> : null}
+          {temperature ? <span>{temperature}</span> : null}
         </div>
-        <span className="ticket-wall-card__code">{recordCode}</span>
         <button
           aria-label={t("events.editTicketStub")}
-          className="icon-button ticket-wall-card__edit"
+          className="ticket-v2__icon-btn"
           type="button"
           onClick={(mouseEvent) => {
             mouseEvent.stopPropagation();
             handleEdit();
           }}
         >
-          <Edit3 size={16} aria-hidden="true" />
+          <Edit3 size={14} aria-hidden="true" />
         </button>
-      </aside>
+      </div>
     </article>
   );
 }

@@ -26,6 +26,48 @@ interface EventFormProps {
   onCancelEditing: () => void;
 }
 
+const compressImageOnCanvas = (
+  file: File,
+  maxDim = 760,
+  quality = 0.74,
+): Promise<{ dataUrl: string; blob: Blob }> =>
+  new Promise((resolve, reject) => {
+    const objectUrl = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(objectUrl);
+      const scale = Math.min(maxDim / Math.max(img.width, 1), maxDim / Math.max(img.height, 1), 1);
+      const targetW = Math.max(1, Math.round(img.width * scale));
+      const targetH = Math.max(1, Math.round(img.height * scale));
+      const canvas = document.createElement("canvas");
+      canvas.width = targetW;
+      canvas.height = targetH;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) {
+        reject(new Error("Canvas unavailable"));
+        return;
+      }
+      ctx.drawImage(img, 0, 0, targetW, targetH);
+      const dataUrl = canvas.toDataURL("image/jpeg", quality);
+      canvas.toBlob(
+        (blob) => {
+          if (!blob) {
+            reject(new Error("Compression failed"));
+            return;
+          }
+          resolve({ dataUrl, blob });
+        },
+        "image/jpeg",
+        quality,
+      );
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      reject(new Error("Image decode failed"));
+    };
+    img.src = objectUrl;
+  });
+
 const emptySeat: SeatInfo = {
   gate: "",
   level: "",
@@ -369,7 +411,7 @@ export function EventForm({
     onCancelEditing();
   };
 
-  const handleImageChange = (event: ChangeEvent<HTMLInputElement>) => {
+  const handleImageChange = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     setImageError("");
 
@@ -377,41 +419,34 @@ export function EventForm({
       return;
     }
 
-    const maxSize = useCloudImages ? CLOUD_IMAGE_MAX_SIZE_BYTES : MAX_IMAGE_SIZE_BYTES;
-
     if (!file.type.startsWith("image/") || (useCloudImages && !CLOUD_IMAGE_MIME_TYPES.includes(file.type))) {
       setImageError(t("storage.onlyImages"));
       event.target.value = "";
       return;
     }
 
-    if (file.size > maxSize) {
-      setImageError(t("storage.imageTooLarge"));
-      event.target.value = "";
-      return;
-    }
-
-    if (useCloudImages) {
-      updateValue("imageUrl", URL.createObjectURL(file));
-      setValues((current) => ({ ...current, imageFile: file, removeImage: false }));
-      setImageError(t("draft.imageReload"));
-      return;
-    }
-
-    const reader = new FileReader();
-
-    reader.onload = () => {
-      if (typeof reader.result === "string") {
-        updateValue("imageUrl", reader.result);
-        setValues((current) => ({ ...current, imageFile: undefined, removeImage: false }));
+    try {
+      const { dataUrl, blob } = await compressImageOnCanvas(file, 760, 0.74);
+      const maxSize = useCloudImages ? CLOUD_IMAGE_MAX_SIZE_BYTES : MAX_IMAGE_SIZE_BYTES;
+      if (blob.size > maxSize) {
+        setImageError(t("storage.imageTooLarge"));
+        event.target.value = "";
+        return;
       }
-    };
 
-    reader.onerror = () => {
+      if (useCloudImages) {
+        const baseName = file.name.replace(/\.[^.]+$/, "") || "ticket-photo";
+        const compressedFile = new File([blob], `${baseName}.jpg`, { type: "image/jpeg" });
+        updateValue("imageUrl", dataUrl);
+        setValues((current) => ({ ...current, imageFile: compressedFile, removeImage: false }));
+        return;
+      }
+
+      updateValue("imageUrl", dataUrl);
+      setValues((current) => ({ ...current, imageFile: undefined, removeImage: false }));
+    } catch {
       setImageError(t("eventForm.imageReadError"));
-    };
-
-    reader.readAsDataURL(file);
+    }
   };
 
   const handleCalibrateVenueCoordinates = async () => {
@@ -535,6 +570,26 @@ export function EventForm({
             onChange={(event) => updateValue("date", event.target.value)}
           />
         </label>
+
+        {eventPreset?.candidateDates && eventPreset.candidateDates.length > 1 ? (
+          <div className="candidate-dates-strip event-form__wide">
+            <span className="candidate-dates-strip__label">
+              检测到 {eventPreset.candidateDates.length} 天公演日，点击切换：
+            </span>
+            <div className="candidate-dates-strip__chips">
+              {eventPreset.candidateDates.map((d) => (
+                <button
+                  key={d}
+                  type="button"
+                  className={`candidate-date-chip tabular-nums ${values.date === d ? "is-active" : ""}`}
+                  onClick={() => updateValue("date", d)}
+                >
+                  {d}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : null}
 
         <label>
           {t("eventForm.doorsOpenTime")}

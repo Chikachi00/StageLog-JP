@@ -91,6 +91,7 @@ export interface EventFormValues {
 
 export type EventFormPreset = Partial<EventFormValues> & {
   sourceTicketId?: string;
+  candidateDates?: string[];
 };
 
 export interface EventFilters {

@@ -2210,7 +2210,7 @@ function App() {
           event.preventDefault();
           closeEventDrawer();
         }}
-        onClick={(event) => {
+        onMouseDown={(event) => {
           if (event.target === event.currentTarget) closeEventDrawer();
         }}
       >

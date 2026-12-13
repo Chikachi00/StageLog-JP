@@ -14,12 +14,7 @@ import type { EventRecord, Venue } from "../types/event";
 import type { TicketApplication } from "../types/ticket";
 import type { CustomVenue } from "../types/venue";
 import { formatDate, sortByDateDesc } from "../utils/dateUtils";
-import {
-  formatSeatText,
-  getEventSeatMapMarker,
-  getSeatMapByVenueId,
-} from "../utils/seatMapUtils";
-import { VenueMap } from "./VenueMap";
+import { formatSeatText } from "../utils/seatMapUtils";
 import { VenueThumbnail } from "./VenueThumbnail";
 import { CustomVenuesManager } from "./CustomVenuesManager";
 
@@ -114,19 +109,6 @@ export function VenuesPage({
   const venueEvents = useMemo(
     () => sortByDateDesc(events.filter((event) => event.venueId === activeVenue?.id)),
     [activeVenue?.id, events],
-  );
-  const activeSeatMap = activeVenue ? getSeatMapByVenueId(activeVenue.id) : undefined;
-  const markerEntries = venueEvents
-    .map((event, index) => ({
-      event,
-      marker: getEventSeatMapMarker(event, activeSeatMap, index),
-    }))
-    .filter((entry): entry is { event: EventRecord; marker: NonNullable<typeof entry.marker> } =>
-      Boolean(entry.marker),
-    );
-  const markerIndexByEventId = markerEntries.reduce<Record<string, number>>(
-    (result, entry, index) => ({ ...result, [entry.event.id]: index + 1 }),
-    {},
   );
 
   if (venues.length === 0) {
@@ -233,14 +215,23 @@ export function VenuesPage({
                   {[activeVenue.city, activeVenue.prefecture, getVenueRegion(activeVenue)].filter(Boolean).join(" / ")}
                 </p>
                 <p>
-                  {t("venues.eventRecords", { count: venueEvents.length })} / {t("venues.seatMarkers", { count: markerEntries.length })}
+                  {t("venues.eventRecords", { count: venueEvents.length })}
                 </p>
-                <p>
-                  {activeVenue.supportedSeatMap ? t("venues.seatMapSupported") : t("venues.thumbnailOnly")}
-                </p>
+                {typeof activeVenue.latitude === "number" && typeof activeVenue.longitude === "number" ? (
+                  <p>
+                    <a
+                      className="ghost-button"
+                      href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(activeVenue.nameJa || activeVenue.name)}`}
+                      rel="noreferrer"
+                      target="_blank"
+                    >
+                      <MapPinned size={15} aria-hidden="true" />
+                      Google Maps
+                    </a>
+                  </p>
+                ) : null}
               </div>
             </div>
-            <VenueMap venue={activeVenue} events={venueEvents} />
           </section>
 
           <section className="venue-history">
@@ -250,7 +241,7 @@ export function VenuesPage({
                 {venueEvents.map((event, index) => (
                   <article key={event.id}>
                     <span className="marker-number">
-                      {markerIndexByEventId[event.id] ?? "-"}
+                      {index + 1}
                     </span>
                     <div>
                       <strong>{event.title}</strong>
@@ -258,9 +249,7 @@ export function VenuesPage({
                         {event.artist} - {formatDate(event.date)}
                       </p>
                       <small>
-                        {event.seat?.sectionLabel ? `${t("seatMap.section")}: ${event.seat.sectionLabel} / ` : ""}
-                        {formatSeatText(event.seat ?? {}) || t("seat.noMarker")}
-                        {markerIndexByEventId[event.id] ? ` / ${t("seatMap.positionSaved")}` : ""}
+                        {formatSeatText(event.seat ?? {}) || t("seat.notRecorded")}
                       </small>
                     </div>
                     <button className="icon-button" type="button" onClick={() => onEdit(event)}>
