@@ -1,7 +1,7 @@
 {
-  "versionName": "2.2.0",
-  "versionCode": 4,
-  "releaseNotes": "云端 Gemini URL 智能解析（支持多日舞台剧）、一键复制场次、系统日历写入、桌面倒计时小组件实时刷新、47 都道府县制霸海报与 App 内检查更新。",
-  "downloadUrl": "https://github.com/Chikachi00/StageLog-JP/releases/download/v2.2.0/StageLog-JP-v2.2.0-android-release.apk",
-  "releasePageUrl": "https://github.com/Chikachi00/StageLog-JP/releases/latest"
+  "versionName": "2.3.0",
+  "versionCode": 5,
+  "releaseNotes": "新增 App 内检查更新与站内直下安装；底栏胶囊支持 1:1 自由跟手拖拽切换；全屏 Edge-to-Edge 无裁切票根看图；连续性转场曲线校准与 ARM ABI 精简。",
+  "downloadUrl": "https://github.com/Chikachi00/StageLog-JP/releases/download/v2.3.0/StageLog-JP-v2.3.0-android-release.apk",
+  "releasePageUrl": "https://github.com/Chikachi00/StageLog-JP/releases/tag/v2.3.0"
 }
