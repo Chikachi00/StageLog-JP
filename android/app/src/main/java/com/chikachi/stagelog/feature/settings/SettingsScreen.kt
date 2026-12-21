@@ -64,6 +64,8 @@ fun SettingsScreen(
     onResolveSyncConflict: (Boolean) -> Unit = {},
     onDismissSyncConflict: () -> Unit = {},
     onSignOut: () -> Unit,
+    isCheckingUpdate: Boolean = false,
+    onCheckForUpdate: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalStageLogColors.current
@@ -472,6 +474,50 @@ fun SettingsScreen(
                         onClick = { onSelectLanguage("en") },
                         label = { Text("English") },
                     )
+                }
+            }
+        }
+
+        // App Version & In-App Update Card
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            color = colors.surface,
+            border = BorderStroke(1.dp, colors.line),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = "应用版本与更新",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colors.accent,
+                    )
+                    Text(
+                        text = "StageLog JP v${com.chikachi.stagelog.BuildConfig.VERSION_NAME}",
+                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = colors.ink,
+                    )
+                    Text(
+                        text = "Build ${com.chikachi.stagelog.BuildConfig.VERSION_CODE} · 支持站内直下更新",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colors.muted,
+                    )
+                }
+                OutlinedButton(
+                    onClick = onCheckForUpdate,
+                    enabled = !isCheckingUpdate,
+                    shape = RoundedCornerShape(12.dp),
+                ) {
+                    Text(if (isCheckingUpdate) "检查中…" else "检查更新")
                 }
             }
         }

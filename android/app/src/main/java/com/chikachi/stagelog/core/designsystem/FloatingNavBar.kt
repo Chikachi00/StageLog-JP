@@ -12,8 +12,12 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import kotlin.math.roundToInt
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -169,25 +173,40 @@ fun <T> FloatingPillNavBar(
             ) {
                 val itemCount = items.size.coerceAtLeast(1)
                 val slotWidth = maxWidth / itemCount
+                val slotWidthPx = with(LocalDensity.current) { slotWidth.toPx() }
                 val selectedIndex = items.indexOfFirst { it.id == selectedId }.coerceAtLeast(0)
                 val activePillColor = if (colors.isDark) Color(0xFF2C2C32) else Color.White
 
-                val indicatorOffset by animateDpAsState(
-                    targetValue = slotWidth * selectedIndex,
+                // 1:1 free-hand drag tracking across the bottom pill bar (HasuTabi pattern)
+                var isDragging by remember { mutableStateOf(false) }
+                var dragOffsetPx by remember { mutableStateOf(0f) }
+                var lastDragIndex by remember { mutableStateOf(selectedIndex) }
+
+                val animatedIndicatorPx by animateFloatAsState(
+                    targetValue = slotWidthPx * selectedIndex,
                     animationSpec = spring(
                         dampingRatio = 0.78f,
-                        stiffness = 480f,
+                        stiffness = 460f,
                     ),
                     label = "nav-pill-slide",
                 )
+                val currentIndicatorPx = if (isDragging) dragOffsetPx else animatedIndicatorPx
+                val visualActiveIndex = if (isDragging && slotWidthPx > 0f) {
+                    (dragOffsetPx / slotWidthPx).roundToInt().coerceIn(0, itemCount - 1)
+                } else {
+                    selectedIndex
+                }
 
-                // Single continuous sliding active capsule (never fades through black-transparent)
+                // Single continuous sliding active capsule (100% GPU translationX, zero layout reflow)
                 Surface(
                     modifier = Modifier
                         .width(slotWidth)
                         .fillMaxHeight()
                         .graphicsLayer {
-                            translationX = indicatorOffset.toPx()
+                            translationX = currentIndicatorPx
+                            val dragScale = if (isDragging) 1.03f else 1f
+                            scaleX = dragScale
+                            scaleY = dragScale
                         },
                     shape = pillShape,
                     color = activePillColor,
@@ -203,12 +222,45 @@ fun <T> FloatingPillNavBar(
                 ) {}
 
                 Row(
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .pointerInput(items, slotWidthPx, selectedIndex) {
+                            detectHorizontalDragGestures(
+                                onDragStart = { startOffset ->
+                                    isDragging = true
+                                    val maxOffset = slotWidthPx * (itemCount - 1)
+                                    val initial = (startOffset.x - slotWidthPx / 2f).coerceIn(0f, maxOffset)
+                                    dragOffsetPx = initial
+                                    lastDragIndex = (initial / slotWidthPx).roundToInt().coerceIn(0, itemCount - 1)
+                                },
+                                onHorizontalDrag = { change, dragAmount ->
+                                    change.consume()
+                                    val maxOffset = slotWidthPx * (itemCount - 1)
+                                    dragOffsetPx = (dragOffsetPx + dragAmount).coerceIn(0f, maxOffset)
+                                    val hoveredIndex = (dragOffsetPx / slotWidthPx).roundToInt().coerceIn(0, itemCount - 1)
+                                    if (hoveredIndex != lastDragIndex) {
+                                        lastDragIndex = hoveredIndex
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    }
+                                },
+                                onDragEnd = {
+                                    val targetIdx = (dragOffsetPx / slotWidthPx).roundToInt().coerceIn(0, itemCount - 1)
+                                    isDragging = false
+                                    val targetItem = items.getOrNull(targetIdx)
+                                    if (targetItem != null && targetItem.id != selectedId) {
+                                        onSelect(targetItem.id)
+                                    }
+                                },
+                                onDragCancel = {
+                                    isDragging = false
+                                },
+                            )
+                        },
                     horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    items.forEach { item ->
-                        val isSelected = item.id == selectedId
+                    items.forEachIndexed { index, item ->
+                        val isSelected = index == visualActiveIndex
                         val interactionSource = remember { MutableInteractionSource() }
                         val isPressed by interactionSource.collectIsPressedAsState()
 

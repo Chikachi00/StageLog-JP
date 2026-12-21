@@ -9,14 +9,19 @@ import android.net.Uri
 import android.util.Base64
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.chikachi.stagelog.BuildConfig
 import com.chikachi.stagelog.core.data.PreferencesStore
 import com.chikachi.stagelog.core.designsystem.StageLogThemeMode
 import com.chikachi.stagelog.core.model.EventRecord
 import com.chikachi.stagelog.core.model.TicketApplication
+import com.chikachi.stagelog.core.network.AppUpdateManager
+import com.chikachi.stagelog.core.network.AppVersionInfo
 import com.chikachi.stagelog.core.network.AuthUserState
 import com.chikachi.stagelog.core.network.SupabaseService
 import com.chikachi.stagelog.core.repository.EventRepository
 import com.chikachi.stagelog.core.repository.TicketRepository
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -79,6 +84,16 @@ object AppIconSwitcher {
     }
 }
 
+data class AppUpdateUiState(
+    val isChecking: Boolean = false,
+    val availableUpdate: AppVersionInfo? = null,
+    val isDownloading: Boolean = false,
+    val downloadedBytes: Long = 0L,
+    val totalBytes: Long = 0L,
+    val downloadedApk: File? = null,
+    val errorMessage: String? = null,
+)
+
 data class PendingSyncConflict(
     val cloudEvents: List<EventRecord>,
     val cloudTickets: List<TicketApplication>,
@@ -119,6 +134,8 @@ class SettingsViewModel @Inject constructor(
     private val isBusy = MutableStateFlow(false)
     private val message = MutableStateFlow<String?>(null)
     private val pendingSyncConflict = MutableStateFlow<PendingSyncConflict?>(null)
+    private val _updateState = MutableStateFlow(AppUpdateUiState())
+    val updateState: StateFlow<AppUpdateUiState> = _updateState.asStateFlow()
     private var lastSilentSyncAtMs = 0L
 
     private data class AppearancePrefs(
@@ -521,5 +538,102 @@ class SettingsViewModel @Inject constructor(
             message.value = "已退出登录，当前为本地离线模式"
             isBusy.value = false
         }
+    }
+
+    fun checkForUpdate(silent: Boolean = false) {
+        if (_updateState.value.isChecking || _updateState.value.isDownloading) return
+        viewModelScope.launch {
+            _updateState.update { it.copy(isChecking = true, errorMessage = null) }
+            val result = AppUpdateManager.fetchLatestVersion()
+            result.fold(
+                onSuccess = { remote ->
+                    val hasNewer = AppUpdateManager.isNewerVersion(
+                        remote = remote,
+                        currentVersionName = BuildConfig.VERSION_NAME,
+                        currentVersionCode = BuildConfig.VERSION_CODE,
+                    )
+                    if (hasNewer) {
+                        _updateState.update {
+                            it.copy(
+                                isChecking = false,
+                                availableUpdate = remote,
+                                downloadedApk = null,
+                                errorMessage = null,
+                            )
+                        }
+                    } else {
+                        _updateState.update { it.copy(isChecking = false) }
+                        if (!silent) {
+                            message.value = "当前已是最新版本 v${BuildConfig.VERSION_NAME}"
+                        }
+                    }
+                },
+                onFailure = { err ->
+                    _updateState.update { it.copy(isChecking = false) }
+                    if (!silent) {
+                        message.value = "检查更新失败：${err.message ?: "请检查网络"}"
+                    }
+                },
+            )
+        }
+    }
+
+    fun startUpdateDownload() {
+        val info = _updateState.value.availableUpdate ?: return
+        if (_updateState.value.isDownloading) return
+        val targetUrl = info.downloadUrl.ifBlank { info.releasePageUrl }
+        viewModelScope.launch {
+            _updateState.update {
+                it.copy(
+                    isDownloading = true,
+                    downloadedBytes = 0L,
+                    totalBytes = 0L,
+                    errorMessage = null,
+                )
+            }
+            val res = AppUpdateManager.downloadApk(
+                context = appContext,
+                downloadUrl = targetUrl,
+                onProgress = { downloaded, total ->
+                    _updateState.update {
+                        it.copy(downloadedBytes = downloaded, totalBytes = total)
+                    }
+                },
+            )
+            res.fold(
+                onSuccess = { apkFile ->
+                    _updateState.update {
+                        it.copy(isDownloading = false, downloadedApk = apkFile, errorMessage = null)
+                    }
+                    AppUpdateManager.launchSystemInstaller(appContext, apkFile).onFailure { err ->
+                        _updateState.update {
+                            it.copy(errorMessage = "拉起安装器失败：${err.message ?: "请允许安装未知应用"}")
+                        }
+                    }
+                },
+                onFailure = { err ->
+                    _updateState.update {
+                        it.copy(
+                            isDownloading = false,
+                            errorMessage = err.message ?: "下载失败，可尝试浏览器下载",
+                        )
+                    }
+                },
+            )
+        }
+    }
+
+    fun installDownloadedApk() {
+        val apk = _updateState.value.downloadedApk ?: return
+        AppUpdateManager.launchSystemInstaller(appContext, apk).onFailure { err ->
+            _updateState.update {
+                it.copy(errorMessage = "拉起安装器失败：${err.message ?: "请允许安装未知应用"}")
+            }
+        }
+    }
+
+    fun dismissUpdateDialog() {
+        if (_updateState.value.isDownloading) return
+        _updateState.update { it.copy(availableUpdate = null, errorMessage = null) }
     }
 }

@@ -3,8 +3,11 @@ package com.chikachi.stagelog
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.provider.CalendarContract
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.material3.LinearProgressIndicator
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
@@ -279,6 +282,7 @@ private fun StageLogRoot(
     settingsViewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val settingsState by settingsViewModel.uiState.collectAsStateWithLifecycle()
+    val updateState by settingsViewModel.updateState.collectAsStateWithLifecycle()
 
     var currentTab by rememberSaveable { mutableStateOf(MainTab.EVENTS) }
     var isEditingEvent by rememberSaveable { mutableStateOf(false) }
@@ -403,6 +407,12 @@ private fun StageLogRoot(
                 handleImportedDraft(draft, venueId, lat, lon)
             }
         }
+    }
+
+    // Silent once-per-launch update check (non-intrusive; only prompts if a newer release exists)
+    LaunchedEffect(Unit) {
+        delay(2200L)
+        settingsViewModel.checkForUpdate(silent = true)
     }
 
     LaunchedEffect(posterFeedback) {
@@ -583,16 +593,131 @@ private fun StageLogRoot(
             )
         }
 
+        updateState.availableUpdate?.let { updateInfo ->
+            AlertDialog(
+                onDismissRequest = settingsViewModel::dismissUpdateDialog,
+                containerColor = colors.surface,
+                shape = RoundedCornerShape(24.dp),
+                title = {
+                    Text(
+                        text = if (updateState.isDownloading) {
+                            "正在下载 v${updateInfo.versionName}"
+                        } else {
+                            "发现新版本 v${updateInfo.versionName}"
+                        },
+                        style = MaterialTheme.typography.titleMedium,
+                        color = colors.ink,
+                    )
+                },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(
+                            text = "当前版本 v${BuildConfig.VERSION_NAME} → 最新版本 v${updateInfo.versionName}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.accent,
+                        )
+                        if (updateInfo.releaseNotes.isNotBlank()) {
+                            Text(
+                                text = updateInfo.releaseNotes,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.muted,
+                            )
+                        }
+                        if (updateState.isDownloading) {
+                            val total = updateState.totalBytes
+                            val downloaded = updateState.downloadedBytes
+                            if (total > 0L) {
+                                val progress = (downloaded.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+                                LinearProgressIndicator(
+                                    progress = { progress },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    color = colors.accent,
+                                    trackColor = colors.surfaceSubtle,
+                                )
+                                Text(
+                                    text = "${String.format("%.1f", downloaded / 1_048_576f)} MB / ${String.format("%.1f", total / 1_048_576f)} MB",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.muted,
+                                )
+                            } else {
+                                LinearProgressIndicator(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    color = colors.accent,
+                                    trackColor = colors.surfaceSubtle,
+                                )
+                            }
+                        }
+                        if (!updateState.errorMessage.isNullOrBlank()) {
+                            Text(
+                                text = updateState.errorMessage.orEmpty(),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                    }
+                },
+                confirmButton = {
+                    val readyApk = updateState.downloadedApk
+                    Button(
+                        onClick = {
+                            if (readyApk != null && readyApk.exists()) {
+                                settingsViewModel.installDownloadedApk()
+                            } else {
+                                settingsViewModel.startUpdateDownload()
+                            }
+                        },
+                        enabled = !updateState.isDownloading,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = colors.accent,
+                            contentColor = colors.accentInk,
+                        ),
+                    ) {
+                        Text(
+                            when {
+                                updateState.isDownloading -> "下载中…"
+                                readyApk != null && readyApk.exists() -> "立即安装"
+                                else -> "下载并安装"
+                            },
+                        )
+                    }
+                },
+                dismissButton = {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        TextButton(
+                            onClick = {
+                                val fallbackUrl = updateInfo.releasePageUrl.ifBlank { updateInfo.downloadUrl }
+                                runCatching {
+                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(fallbackUrl)))
+                                }
+                            },
+                            enabled = !updateState.isDownloading,
+                        ) {
+                            Text("浏览器打开", color = colors.muted)
+                        }
+                        TextButton(
+                            onClick = settingsViewModel::dismissUpdateDialog,
+                            enabled = !updateState.isDownloading,
+                        ) {
+                            Text("稍后", color = colors.muted)
+                        }
+                    }
+                },
+            )
+        }
+
         Box(modifier = Modifier.fillMaxSize()) {
+            val continuityEasing = remember { CubicBezierEasing(0.32f, 0.72f, 0f, 1f) }
             AnimatedContent(
                 targetState = rootRoute,
             transitionSpec = {
                 val transition = if (targetState != RootRoute.SHELL) {
-                    (slideInVertically(tween(220, easing = FastOutSlowInEasing)) { it / 16 } + fadeIn(tween(180))) togetherWith
-                        fadeOut(tween(110))
+                    (slideInVertically(tween(380, easing = continuityEasing)) { it / 14 } +
+                        fadeIn(tween(220, delayMillis = 80, easing = continuityEasing))) togetherWith
+                        fadeOut(tween(110, easing = continuityEasing))
                 } else {
-                    fadeIn(tween(180)) togetherWith
-                        (slideOutVertically(tween(170, easing = FastOutSlowInEasing)) { it / 18 } + fadeOut(tween(130)))
+                    fadeIn(tween(200, delayMillis = 60, easing = continuityEasing)) togetherWith
+                        (slideOutVertically(tween(280, easing = continuityEasing)) { it / 16 } +
+                            fadeOut(tween(140, easing = continuityEasing)))
                 }
                 transition using null
             },
@@ -694,6 +819,8 @@ private fun StageLogRoot(
                         onResolveSyncConflict = settingsViewModel::resolveSyncConflict,
                         onDismissSyncConflict = settingsViewModel::dismissSyncConflict,
                         onSignOut = settingsViewModel::signOut,
+                        isCheckingUpdate = updateState.isChecking,
+                        onCheckForUpdate = { settingsViewModel.checkForUpdate(silent = false) },
                         modifier = Modifier.padding(innerPadding),
                     )
                 }

@@ -4,12 +4,22 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.util.Base64
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -18,18 +28,23 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.AddPhotoAlternate
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.draw.clip
@@ -86,6 +101,7 @@ fun EventEditorScreen(
     val coroutineScope = rememberCoroutineScope()
     var showVenueSheet by remember { mutableStateOf(false) }
     var isProcessingPhoto by remember { mutableStateOf(false) }
+    var showFullScreenPhoto by remember { mutableStateOf(false) }
 
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia(),
@@ -103,6 +119,7 @@ fun EventEditorScreen(
         }
     }
 
+    Box(modifier = Modifier.fillMaxSize()) {
     Scaffold(
         containerColor = colors.canvas,
         topBar = {
@@ -287,7 +304,8 @@ fun EventEditorScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(180.dp)
-                            .clip(RoundedCornerShape(12.dp)),
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { showFullScreenPhoto = true },
                     )
                 }
                 Row(
@@ -351,6 +369,54 @@ fun EventEditorScreen(
 
             Spacer(modifier = Modifier.height(24.dp))
         }
+    }
+
+    // Edge-to-Edge root-window full-screen photo viewer (avoids HyperOS Dialog punch-hole clipping)
+    BackHandler(enabled = showFullScreenPhoto) {
+        showFullScreenPhoto = false
+    }
+    val lightboxEasing = remember { CubicBezierEasing(0.32f, 0.72f, 0f, 1f) }
+    AnimatedVisibility(
+        visible = showFullScreenPhoto && state.imageUrl.isNotBlank(),
+        enter = fadeIn(tween(240, easing = lightboxEasing)) + scaleIn(tween(300, easing = lightboxEasing), initialScale = 0.94f),
+        exit = fadeOut(tween(180, easing = lightboxEasing)) + scaleOut(tween(200, easing = lightboxEasing), targetScale = 0.96f),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.95f))
+                .clickable { showFullScreenPhoto = false },
+            contentAlignment = Alignment.Center,
+        ) {
+            AsyncImage(
+                model = state.imageUrl,
+                contentDescription = "Full-screen ticket photo",
+                contentScale = ContentScale.Fit,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(16.dp),
+            )
+            Surface(
+                onClick = { showFullScreenPhoto = false },
+                shape = CircleShape,
+                color = Color.White.copy(alpha = 0.16f),
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .statusBarsPadding()
+                    .padding(16.dp)
+                    .size(40.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Outlined.Close,
+                        contentDescription = "Close",
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+        }
+    }
     }
 
     if (showVenueSheet) {
